@@ -403,15 +403,19 @@ requests.
 
 ## OgcService
 
-An **OgcService** publishes queries of a library as OGC API Features
-collections, at `/ogc/{slug}`. The service carries a name, a description and a
-`slug` that is unique across the deployment. An `OgcServiceVersion` holds the
-collections. Each collection names a query of the same library, and maps the
-columns and parameters of that query to features, geometry, paging,
-`bbox`, `datetime` and queryables. A collection can pin a query version, or
-follow the version of the query in the environment of the deployment.
+An **OgcService** serves queries as an OGC API Features service, at
+`/ogc/{path}`. The path has one to three segments and is unique across the
+deployment. An `OgcServiceVersion` pins five queries, one for each resource:
+collections, collection, items, item and queryables. The queryables query is
+optional. The queries can come from any library. The version also names the
+backend, the default and maximum page sizes, and a JSON-LD context.
 
-Saving a version checks each collection against the query that it names. The
-server serves the new version at its next request. OGC services are off by
-default (`FEATURE_OGC`). See
+The reserved variable names of each query give its roles. For example,
+`?featureId` is the feature id, `?geometry` is the geometry, and
+`VALUES (?minx ?miny ?maxx ?maxy)` takes the `bbox`. Every other
+single-variable `VALUES` clause of the items query is a queryable.
+
+Saving a version checks each query against the roles of its resource. The
+server serves the new version at its next request. Only an administrator can
+change a service. OGC services are off by default (`FEATURE_OGC`). See
 [Publishing queries as OGC API Features collections](guides/publishing-ogc-collections.md).
