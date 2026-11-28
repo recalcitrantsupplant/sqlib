@@ -528,168 +528,6 @@ export const queryversionSchema = {
           "type": "null"
         }
       ]
-    },
-    "ogc": {
-      "title": "OgcCollection",
-      "type": "object",
-      "properties": {
-        "collectionId": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
-        },
-        "title": {
-          "type": "string",
-          "minLength": 1
-        },
-        "description": {
-          "type": "string"
-        },
-        "mode": {
-          "type": "string",
-          "enum": [
-            "values",
-            "cql2"
-          ]
-        },
-        "feature": {
-          "type": "object",
-          "properties": {
-            "var": {
-              "type": "string",
-              "minLength": 1
-            },
-            "base": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "var",
-            "base"
-          ],
-          "additionalProperties": false
-        },
-        "geometry": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "point": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          },
-          "minItems": 2,
-          "maxItems": 2
-        },
-        "geometrySources": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "href": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "href"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "params": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "outputs": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "cql": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "queryables": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "object",
-            "properties": {
-              "var": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "string",
-                  "number",
-                  "integer",
-                  "boolean",
-                  "date-time",
-                  "uri"
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "description": {
-                "type": "string"
-              }
-            },
-            "additionalProperties": false
-          }
-        },
-        "valuesQuery": {
-          "type": "string",
-          "minLength": 1
-        },
-        "pageSize": {
-          "type": "object",
-          "properties": {
-            "default": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "max": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          "additionalProperties": false
-        },
-        "extent": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "omit": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "collectionId",
-        "title",
-        "mode",
-        "feature"
-      ],
-      "additionalProperties": false,
-      "nullable": true
     }
   },
   "required": [
@@ -2896,7 +2734,7 @@ export const ogcserviceSchema = {
       "type": "string",
       "nullable": true
     },
-    "slug": {
+    "path": {
       "type": "string",
       "minLength": 1
     },
@@ -2946,7 +2784,7 @@ export const ogcserviceSchema = {
   "required": [
     "id",
     "name",
-    "slug",
+    "path",
     "isPartOf"
   ]
 } as const;
@@ -2970,204 +2808,63 @@ export const ogcserviceversionSchema = {
       "type": "boolean",
       "nullable": true
     },
-    "collections": {
-      "title": "OgcServiceCollections",
-      "type": "array",
-      "maxItems": 100,
-      "items": {
-        "title": "OgcServiceCollection",
+    "collectionsQuery": {
+      "type": "string",
+      "format": "iri"
+    },
+    "collectionQuery": {
+      "type": "string",
+      "format": "iri"
+    },
+    "itemsQuery": {
+      "type": "string",
+      "format": "iri"
+    },
+    "itemQuery": {
+      "type": "string",
+      "format": "iri"
+    },
+    "queryablesQuery": {
+      "type": "string",
+      "format": "iri",
+      "nullable": true
+    },
+    "backend": {
+      "type": "string",
+      "format": "iri"
+    },
+    "pageSize": {
+      "type": "integer"
+    },
+    "pageSizeMax": {
+      "type": "integer"
+    },
+    "jsonLdContext": {
+      "title": "OgcJsonLdContext",
+      "type": "object",
+      "maxProperties": 200,
+      "additionalProperties": {
         "type": "object",
         "properties": {
-          "collectionId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$"
-          },
-          "title": {
+          "@id": {
             "type": "string",
             "minLength": 1
           },
-          "description": {
-            "type": "string"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "values",
-              "cql2"
-            ]
-          },
-          "feature": {
-            "type": "object",
-            "properties": {
-              "var": {
-                "type": "string",
-                "minLength": 1
-              },
-              "base": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "var",
-              "base"
-            ],
-            "additionalProperties": false
-          },
-          "geometry": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "point": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "minItems": 2,
-            "maxItems": 2
-          },
-          "geometrySources": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "href": {
-                  "type": "string"
-                },
-                "type": {
-                  "type": "string"
-                },
-                "title": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "href"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "params": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "outputs": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "cql": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "queryables": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "object",
-              "properties": {
-                "var": {
-                  "type": "string"
-                },
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "string",
-                    "number",
-                    "integer",
-                    "boolean",
-                    "date-time",
-                    "uri"
-                  ]
-                },
-                "title": {
-                  "type": "string"
-                },
-                "description": {
-                  "type": "string"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "valuesQuery": {
+          "@type": {
             "type": "string",
             "minLength": 1
           },
-          "pageSize": {
-            "type": "object",
-            "properties": {
-              "default": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "max": {
-                "type": "integer",
-                "minimum": 1
-              }
-            },
-            "additionalProperties": false
-          },
-          "extent": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "omit": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "query": {
+          "@language": {
             "type": "string",
             "minLength": 1
-          },
-          "queryVersion": {
-            "type": "string",
-            "minLength": 1
-          },
-          "context": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "object",
-              "properties": {
-                "@id": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "@type": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "@language": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "required": [
-                "@id"
-              ],
-              "additionalProperties": false
-            }
           }
         },
         "required": [
-          "query",
-          "collectionId",
-          "title",
-          "mode",
-          "feature"
+          "@id"
         ],
         "additionalProperties": false
-      }
+      },
+      "nullable": true
     },
     "comment": {
       "type": "string",
@@ -3202,7 +2899,13 @@ export const ogcserviceversionSchema = {
     "id",
     "isPartOf",
     "version",
-    "collections"
+    "collectionsQuery",
+    "collectionQuery",
+    "itemsQuery",
+    "itemQuery",
+    "backend",
+    "pageSize",
+    "pageSizeMax"
   ]
 } as const;
 
@@ -5423,7 +5126,6 @@ export interface QueryVersionRestApi {
   createdBy?: string | null;
   modifiedBy?: string | null;
   tool?: string;
-  ogc?: string | null;
 }
 
 export interface ArgumentScalarBindingRestApi {
@@ -5877,7 +5579,7 @@ export interface OgcServiceRestApi {
   id: string;
   name: string;
   description?: string | null;
-  slug: string;
+  path: string;
   currentVersion?: string | null;
   currentVersionNumber?: number | null;
   isPartOf: string[];
@@ -5892,7 +5594,15 @@ export interface OgcServiceVersionRestApi {
   isPartOf: string;
   version: number;
   immutable?: boolean | null;
-  collections: string[];
+  collectionsQuery: string;
+  collectionQuery: string;
+  itemsQuery: string;
+  itemQuery: string;
+  queryablesQuery?: string | null;
+  backend: string;
+  pageSize: number;
+  pageSizeMax: number;
+  jsonLdContext?: string | null;
   comment?: string | null;
   dateCreated?: string | null;
   dateModified?: string | null;

@@ -1,49 +1,53 @@
 /**
- * Writes OGC service versions: the collections, checked and frozen.
+ * Writes OGC service versions: the five query versions, the backend and the
+ * page sizes, checked and frozen.
  *
- * Each collection is resolved as the OGC routes will serve it
- * (`resolveOgcCollection`): its query is in the service's library, the `ogc`
- * object fits the query version's parameters and outputs, and the JSON-LD
- * terms name properties the collection returns. A version is refused with
- * the first problem, so a saved version always served when it was saved.
+ * The check is the resolution the OGC routes serve with
+ * (`ogcServiceVersionProblems`): each pinned version is a SELECT whose
+ * reserved variable names follow the rules of its slot, the backend exists,
+ * and the JSON-LD terms name properties the items query returns. A version
+ * is refused with every problem, so a saved version is one the routes serve.
  * See `docs/proposals/ogc-services.md`.
  */
-import type { OgcServiceCollection } from '@sparql-query-lib/tools';
+import type { OgcContextTerm } from '@sparql-query-lib/tools';
 import { mintId } from './id.js';
 import { getCacheCoordinator } from './CacheCoordinatorProvider.js';
 import { allocateVersion, setCurrentVersion } from './versionNumbering.js';
 import { toPersisted } from '../persistence/utils/id-adapter.js';
 import { ValidationError } from './validationError.js';
-import { resolveOgcCollection } from './publishedTools.js';
+import { OGC_DEFAULT_PAGE_SIZE, OGC_DEFAULT_PAGE_SIZE_MAX, ogcServiceVersionProblems, type OgcServiceVersionFields } from './ogcServices.js';
 import type { PersistedOgcService } from '../persistence/schemas/OgcServiceSchema.js';
 import type { PersistedOgcServiceVersion } from '../persistence/schemas/OgcServiceVersionSchema.js';
 
 export interface CreateOgcServiceVersionInput {
-  collections: OgcServiceCollection[];
+  collectionsQuery: string;
+  collectionQuery: string;
+  itemsQuery: string;
+  itemQuery: string;
+  queryablesQuery?: string | null;
+  backend: string;
+  pageSize?: number;
+  pageSizeMax?: number;
+  jsonLdContext?: Record<string, OgcContextTerm> | null;
   comment?: string | null;
 }
 
-/** The library a service is in. */
-function libraryOf(service: PersistedOgcService): string {
-  const cache = getCacheCoordinator();
-  const parents = Array.isArray(service.isPartOf) ? service.isPartOf : [service.isPartOf];
-  const library = parents.find(id => (cache.get(id) as { '@type'?: string } | null)?.['@type'] === 'Library');
-  if (!library) throw new ValidationError('The OGC service is in no library.');
-  return library;
-}
-
-/** Throw a `ValidationError` naming the first collection that cannot be served. */
-export function checkOgcServiceCollections(service: PersistedOgcService, collections: unknown): asserts collections is OgcServiceCollection[] {
-  if (!Array.isArray(collections)) throw new ValidationError('collections must be a list');
-  const libraryId = libraryOf(service);
-  const ids = new Set<string>();
-  collections.forEach((entry: OgcServiceCollection, index) => {
-    const label = `collections[${index}]${entry?.collectionId ? ` ("${entry.collectionId}")` : ''}`;
-    if (ids.has(entry.collectionId)) throw new ValidationError(`${label}: the service already has a collection "${entry.collectionId}".`);
-    ids.add(entry.collectionId);
-    const resolved = resolveOgcCollection({ service, libraryId, entry });
-    if (typeof resolved === 'string') throw new ValidationError(`${label}: ${resolved}`);
-  });
+/** The stored fields of a version from a body, with the default page sizes. Throws a `ValidationError` listing every problem. */
+export function checkOgcServiceVersion(body: CreateOgcServiceVersionInput): OgcServiceVersionFields {
+  const fields: OgcServiceVersionFields = {
+    collectionsQuery: body.collectionsQuery,
+    collectionQuery: body.collectionQuery,
+    itemsQuery: body.itemsQuery,
+    itemQuery: body.itemQuery,
+    queryablesQuery: body.queryablesQuery || null,
+    backend: body.backend,
+    pageSize: body.pageSize ?? Math.min(OGC_DEFAULT_PAGE_SIZE, body.pageSizeMax ?? OGC_DEFAULT_PAGE_SIZE),
+    pageSizeMax: body.pageSizeMax ?? Math.max(OGC_DEFAULT_PAGE_SIZE_MAX, body.pageSize ?? 0),
+    jsonLdContext: body.jsonLdContext && Object.keys(body.jsonLdContext).length ? body.jsonLdContext : null,
+  };
+  const { problems } = ogcServiceVersionProblems(fields);
+  if (problems.length) throw new ValidationError(problems.join(' '));
+  return fields;
 }
 
 /** Create the next version and point the service at it, under the parent's version lock. */
@@ -51,7 +55,7 @@ export async function createOgcServiceVersion(
   service: PersistedOgcService,
   body: CreateOgcServiceVersionInput,
 ): Promise<PersistedOgcServiceVersion> {
-  checkOgcServiceCollections(service, body.collections);
+  const fields = checkOgcServiceVersion(body);
   return allocateVersion('OgcServiceVersion', service.$id, async (nextVersion) => {
     const versionId = mintId('ogcServiceVersion');
     const created = await getCacheCoordinator().create('OgcServiceVersion', toPersisted({
@@ -60,7 +64,7 @@ export async function createOgcServiceVersion(
       isPartOf: service.$id,
       version: nextVersion,
       immutable: true,
-      collections: body.collections,
+      ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null)),
       comment: body.comment ?? undefined,
     }));
     await setCurrentVersion('OgcService', service.$id, versionId);

@@ -1,0 +1,12 @@
+SELECT ?collectionId ?title ?description ?minx ?miny ?maxx ?maxy WHERE {
+  VALUES ?collectionId { UNDEF }
+  VALUES (?collectionId ?title ?description) {
+    ("lines" "Lines" "Every line, as a line through its stops, with its colour and opening year.")
+    ("stations" "Stations" "Every station, as a point, with its zone and step-free access.")
+  }
+  BIND(115.76 AS ?minx)
+  BIND(-32.025 AS ?miny)
+  BIND(115.977 AS ?maxx)
+  BIND(-31.905 AS ?maxy)
+}
+ORDER BY ?collectionId

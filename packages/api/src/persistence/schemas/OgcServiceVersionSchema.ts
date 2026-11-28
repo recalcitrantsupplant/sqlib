@@ -1,14 +1,15 @@
 /**
  * Entity schema for OgcServiceVersion.
  *
- * An immutable snapshot of a service's collections. Each collection names a
- * query in the service's library, optionally pins one of its versions, and
- * holds the `ogc` mapping and the optional JSON-LD terms. Checked on write by
+ * An immutable snapshot of a service: the five query versions it runs, one
+ * for each OGC resource (the queryables query is optional), the backend they
+ * run against, the page sizes and the optional JSON-LD terms. The roles of
+ * each query come from its reserved variable names. Checked on write by
  * `OgcServiceVersionWriter`.
  */
 
 import type { Schema } from '../schema.js';
-import type { OgcServiceCollection } from '@sparql-query-lib/tools';
+import type { OgcContextTerm } from '@sparql-query-lib/tools';
 import { rdf, xsd, sqlib, sdo } from '../namespaces.js';
 import { AUTHORSHIP_PROPERTIES } from '../authorship.js';
 
@@ -28,10 +29,50 @@ export const OgcServiceVersionSchema = {
     '@type': xsd.boolean,
     '@optional': true,
   },
-  collections: {
-    '@id': sqlib.ogcCollections,
+  collectionsQuery: {
+    '@id': sqlib.collectionsQuery,
+    '@type': sqlib.IRI,
+    '@references': { types: ['QueryVersion'] },
+  },
+  collectionQuery: {
+    '@id': sqlib.collectionQuery,
+    '@type': sqlib.IRI,
+    '@references': { types: ['QueryVersion'] },
+  },
+  itemsQuery: {
+    '@id': sqlib.itemsQuery,
+    '@type': sqlib.IRI,
+    '@references': { types: ['QueryVersion'] },
+  },
+  itemQuery: {
+    '@id': sqlib.itemQuery,
+    '@type': sqlib.IRI,
+    '@references': { types: ['QueryVersion'] },
+  },
+  queryablesQuery: {
+    '@id': sqlib.queryablesQuery,
+    '@type': sqlib.IRI,
+    '@optional': true,
+    '@references': { types: ['QueryVersion'] },
+  },
+  backend: {
+    '@id': sqlib.backendId,
+    '@type': sqlib.IRI,
+    '@references': { types: ['Backend'] },
+  },
+  pageSize: {
+    '@id': sqlib.pageSize,
+    '@type': xsd.integer,
+  },
+  pageSizeMax: {
+    '@id': sqlib.pageSizeMax,
+    '@type': xsd.integer,
+  },
+  jsonLdContext: {
+    '@id': sqlib.jsonLdContext,
     '@type': rdf.JSON,
-    '@jsonShape': 'OgcServiceCollections',
+    '@jsonShape': 'OgcJsonLdContext',
+    '@optional': true,
   },
   comment: {
     '@id': sdo.comment,
@@ -56,7 +97,15 @@ export interface PersistedOgcServiceVersion {
   isPartOf: string;
   version: number;
   immutable?: boolean | null;
-  collections: OgcServiceCollection[];
+  collectionsQuery: string;
+  collectionQuery: string;
+  itemsQuery: string;
+  itemQuery: string;
+  queryablesQuery?: string | null;
+  backend: string;
+  pageSize: number;
+  pageSizeMax: number;
+  jsonLdContext?: Record<string, OgcContextTerm> | null;
   comment?: string | null;
   dateCreated?: string | null;
   dateModified?: string | null;

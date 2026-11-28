@@ -2,10 +2,10 @@
  * OGC API Features, against a real API instance
  * (`docs/proposals/ogc-api-features.md`).
  *
- * The first instance is the author's: it saves the query, and an OGC service
- * (`docs/proposals/ogc-services.md`) whose version is checked against it, and
- * serves the service without a restart. A second instance, started after,
- * serves the same collections from the store.
+ * The first instance is the author's: it saves the four queries, and an OGC
+ * service (`docs/proposals/ogc-services.md`) whose version is checked against
+ * them, and serves the service without a restart. A second instance, started
+ * after, serves the same service from the store.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -15,42 +15,54 @@ import * as path from 'node:path';
 
 type Json = ReturnType<typeof JSON.parse>;
 
-const BUILDINGS = `PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+const COLLECTIONS = `SELECT ?collectionId ?title ?minx ?miny ?maxx ?maxy WHERE {
+  VALUES ?collectionId { UNDEF }
+  VALUES (?collectionId ?title) { ("buildings" "Buildings") }
+  BIND(115 AS ?minx) BIND(-35 AS ?miny) BIND(154 AS ?maxx) BIND(-12 AS ?maxy)
+}`;
+
+const ITEMS = `PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 PREFIX ex:  <https://example.org/ns#>
-SELECT ?feature ?geom ?name ?height WHERE {
-  VALUES ?feature { UNDEF }
+SELECT ?featureId ?feature ?geometry ?name ?height WHERE {
+  VALUES ?collectionId { UNDEF }
   VALUES (?minx ?miny ?maxx ?maxy) { (UNDEF UNDEF UNDEF UNDEF) }
-  VALUES (?start ?end) { (UNDEF UNDEF) }
+  VALUES (?datetimeStart ?datetimeEnd) { (UNDEF UNDEF) }
   VALUES ?name { UNDEF }
-  VALUES ?skip { UNDEF }
+  VALUES ?skipGeometry { UNDEF }
+  FILTER(!BOUND(?collectionId) || ?collectionId = "buildings")
   ?feature a ex:Building ;
            ex:name ?name ;
            ex:minLon ?x0 ; ex:minLat ?y0 ; ex:maxLon ?x1 ; ex:maxLat ?y1 .
+  BIND(STRAFTER(STR(?feature), "https://example.org/building/") AS ?featureId)
   OPTIONAL {
-    ?feature geo:hasGeometry/geo:asWKT ?geom .
-    FILTER(!BOUND(?skip) || !?skip)
+    ?feature geo:hasGeometry/geo:asWKT ?geometry .
+    FILTER(!BOUND(?skipGeometry) || !?skipGeometry)
   }
   OPTIONAL { ?feature ex:height ?height }
   OPTIONAL { ?feature ex:surveyed ?when }
   FILTER(!BOUND(?minx) || (?x1 >= ?minx && ?x0 <= ?maxx && ?y1 >= ?miny && ?y0 <= ?maxy))
-  FILTER(!BOUND(?start) || (BOUND(?when) && ?when >= ?start))
-  FILTER(!BOUND(?end)   || (BOUND(?when) && ?when <= ?end))
+  FILTER(!BOUND(?datetimeStart) || (BOUND(?when) && ?when >= ?datetimeStart))
+  FILTER(!BOUND(?datetimeEnd)   || (BOUND(?when) && ?when <= ?datetimeEnd))
 }
 ORDER BY ?feature
 LIMIT 0001
 OFFSET 0002`;
 
-const OGC = {
-  collectionId: 'buildings',
-  title: 'Buildings',
-  mode: 'values',
-  feature: { var: 'feature', base: 'https://example.org/building/' },
-  geometry: 'geom',
-  params: { limit: '1', offset: '2', bbox: ['minx', 'miny', 'maxx', 'maxy'], datetime: ['start', 'end'], skipGeometry: 'skip' },
-  queryables: { name: { var: 'name', type: 'string', title: 'Name' } },
-  pageSize: { default: 2, max: 10 },
-  extent: { spatial: [[115, -35, 154, -12]] },
-};
+const ITEM = `PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+PREFIX ex:  <https://example.org/ns#>
+SELECT ?featureId ?feature ?geometry ?name ?height WHERE {
+  VALUES ?collectionId { UNDEF }
+  VALUES ?featureId { UNDEF }
+  FILTER(?collectionId = "buildings")
+  BIND(IRI(CONCAT("https://example.org/building/", ?featureId)) AS ?feature)
+  ?feature a ex:Building ; ex:name ?name .
+  OPTIONAL { ?feature geo:hasGeometry/geo:asWKT ?geometry }
+  OPTIONAL { ?feature ex:height ?height }
+}`;
+
+const QUERYABLES = `SELECT ?property ?type ?title WHERE {
+  BIND("name" AS ?property) BIND("string" AS ?type) BIND("Name" AS ?title)
+}`;
 
 /** Three buildings, in Perth, Darwin and Sydney; the Darwin one surveyed in 2025. */
 function building(id: string, name: string, lon: number, lat: number, extra = ''): string {
@@ -131,8 +143,14 @@ describe('OGC API Features, against a real API instance', () => {
       oxigraphConfig: JSON.stringify({ storeType: 'ephemeral', mode: 'ephemeral', sources: [{ dataGraphId: ids.dataGraph }] }),
     });
     expect(backend.status).toBe(201);
-    const query = await send(author, 'POST', '/queries', { name: 'Buildings', isPartOf: [ids.library], defaultBackend: backend.body.id });
-    ids.query = query.body.id;
+    ids.backend = backend.body.id;
+    for (const [key, text] of Object.entries({ collections: COLLECTIONS, items: ITEMS, item: ITEM, queryables: QUERYABLES })) {
+      const query = await send(author, 'POST', '/queries', { name: `Buildings ${key}`, isPartOf: [ids.library], defaultBackend: backend.body.id });
+      ids[`${key}Query`] = query.body.id;
+      const saved = await saveVersion(query.body.id, { queryString: text });
+      expect(saved.status).toBe(201);
+      ids[key] = saved.body.queryVersion?.id ?? saved.body.id;
+    }
   }, 120_000);
 
   afterAll(async () => {
@@ -149,36 +167,51 @@ describe('OGC API Features, against a real API instance', () => {
     height: { '@id': 'https://example.org/ns#height', '@type': 'http://www.w3.org/2001/XMLSchema#integer' },
   };
 
-  it('refuses an ogc object on a query version, and names the OGC services', async () => {
-    const refused = await saveVersion(ids.query, { queryString: BUILDINGS, ogc: OGC });
-    expect(refused.status).toBe(400);
-    expect(refused.body.error).toContain('/ogc-services');
-    const saved = await saveVersion(ids.query, { queryString: BUILDINGS });
-    expect(saved.status).toBe(201);
+  const service = (overrides: Json = {}) => ({
+    collectionsQuery: ids.collections,
+    collectionQuery: ids.collections,
+    itemsQuery: ids.items,
+    itemQuery: ids.item,
+    queryablesQuery: ids.queryables,
+    backend: ids.backend,
+    pageSize: 2,
+    pageSizeMax: 10,
+    ...overrides,
   });
 
-  it('checks the slug of a new service', async () => {
-    const wrong = await send(author, 'POST', '/ogc-services', { name: 'Survey', slug: 'Survey Data', isPartOf: [ids.library] });
+  it('checks the path of a new service', async () => {
+    const wrong = await send(author, 'POST', '/ogc-services', { name: 'Survey', path: 'Survey Data', isPartOf: [ids.library] });
     expect(wrong.status).toBe(400);
-    const service = await send(author, 'POST', '/ogc-services', { name: 'Survey', description: 'Survey data.', slug: 'survey', isPartOf: [ids.library] });
-    expect(service.status).toBe(201);
-    expect(service.body).toMatchObject({ slug: 'survey', problems: [] });
-    ids.service = service.body.id;
-    const clash = await send(author, 'POST', '/ogc-services', { name: 'Again', slug: 'survey', isPartOf: [ids.library] });
+    const reserved = await send(author, 'POST', '/ogc-services', { name: 'Survey', path: 'survey/items', isPartOf: [ids.library] });
+    expect(reserved.status).toBe(400);
+    expect(reserved.body.error).toContain('"items"');
+    const created = await send(author, 'POST', '/ogc-services', { name: 'Survey', description: 'Survey data.', path: 'survey', isPartOf: [ids.library] });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ path: 'survey' });
+    ids.service = created.body.id;
+    const clash = await send(author, 'POST', '/ogc-services', { name: 'Again', path: 'survey', isPartOf: [ids.library] });
     expect(clash.status).toBe(409);
   });
 
-  it('checks each collection against its query when a service version is saved, naming the key', async () => {
-    const version = (collections: Json) => send(author, 'POST', `/ogc-services/${encodeURIComponent(ids.service)}/versions`, { collections });
-    const wrongLimit = await version([{ query: ids.query, ...OGC, params: { ...OGC.params, limit: '7' } }]);
-    expect(wrongLimit.status).toBe(400);
-    expect(wrongLimit.body.error).toContain('ogc.params.limit');
-    const wrongTerm = await version([{ query: ids.query, ...OGC, context: { colour: { '@id': 'https://example.org/ns#colour' } } }]);
+  it('checks each query against the reserved names of its slot when a version is saved', async () => {
+    const version = (body: Json) => send(author, 'POST', `/ogc-services/${encodeURIComponent(ids.service)}/versions`, body);
+    const wrongSlot = await version(service({ itemsQuery: ids.collections }));
+    expect(wrongSlot.status).toBe(400);
+    expect(wrongSlot.body.error).toContain('itemsQuery');
+    expect(wrongSlot.body.error).toContain('must return ?featureId');
+    const noId = await version(service({ itemQuery: ids.items }));
+    expect(noId.status).toBe(400);
+    expect(noId.body.error).toContain('VALUES ?featureId { UNDEF }');
+    const wrongTerm = await version(service({ jsonLdContext: { colour: { '@id': 'https://example.org/ns#colour' } } }));
     expect(wrongTerm.status).toBe(400);
-    expect(wrongTerm.body.error).toContain('context.colour');
-    const saved = await version([{ query: ids.query, ...OGC, context: CONTEXT }]);
+    expect(wrongTerm.body.error).toContain('jsonLdContext.colour');
+    const noBackend = await version(service({ backend: 'urn:sqlib:backend:gone' }));
+    expect(noBackend.status).toBe(400);
+    const saved = await version(service({ jsonLdContext: CONTEXT }));
     expect(saved.status).toBe(201);
-    expect(saved.body.collections[0]).toMatchObject({ query: ids.query, collectionId: 'buildings' });
+    expect(saved.body).toMatchObject({ itemsQuery: ids.items, pageSize: 2, pageSizeMax: 10 });
+    const listed = await send(author, 'GET', `/ogc-services/${encodeURIComponent(ids.service)}`);
+    expect(listed.body.problems).toEqual([]);
   });
 
   it('serves a saved service without a restart, with its JSON-LD context', async () => {
@@ -186,21 +219,30 @@ describe('OGC API Features, against a real API instance', () => {
     expect(collections.status).toBe(200);
     expect(collections.body.collections.map((c: { id: string }) => c.id)).toEqual(['buildings']);
     const links = collections.body.collections[0].links as Array<{ rel: string; href: string }>;
-    expect(links.find(l => l.rel === 'http://www.w3.org/ns/json-ld#context')?.href).toBe(
-      'https://maps.example.org/ogc/survey/collections/buildings/context.jsonld',
-    );
+    expect(links.find(l => l.rel === 'http://www.w3.org/ns/json-ld#context')?.href).toBe('https://maps.example.org/ogc/survey/context.jsonld');
     const items = await send(author, 'GET', '/ogc/survey/collections/buildings/items?limit=1');
     expect(items.status).toBe(200);
     expect(items.headers.link).toBe(
-      '<https://maps.example.org/ogc/survey/collections/buildings/context.jsonld>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"',
+      '<https://maps.example.org/ogc/survey/context.jsonld>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"',
     );
-    const context = await send(author, 'GET', '/ogc/survey/collections/buildings/context.jsonld');
+    expect(items.body.features[0].id).toBe('https://example.org/building/a1');
+    const context = await send(author, 'GET', '/ogc/survey/context.jsonld');
     expect(context.status).toBe(200);
     expect(context.headers['content-type']).toContain('application/ld+json');
-    expect(context.body['@context']).toMatchObject({ '@base': 'https://example.org/building/', id: '@id', properties: '@nest', ...CONTEXT });
+    expect(context.body['@context']).toMatchObject({ id: '@id', properties: '@nest', ...CONTEXT });
   });
 
-  describe('a server started after the collection was saved', () => {
+  it('serves the longest service path that a URL starts with', async () => {
+    const created = await send(author, 'POST', '/ogc-services', { name: 'Survey 2026', path: 'survey/2026', isPartOf: [ids.library] });
+    expect(created.status).toBe(201);
+    const saved = await send(author, 'POST', `/ogc-services/${encodeURIComponent(created.body.id)}/versions`, service());
+    expect(saved.status).toBe(201);
+    expect((await send(author, 'GET', '/ogc/survey/2026/')).body.title).toBe('Survey 2026');
+    expect((await send(author, 'GET', '/ogc/survey/')).body.title).toBe('Survey');
+    expect((await send(author, 'GET', '/ogc/survey/2026/context.jsonld')).status).toBe(404);
+  });
+
+  describe('a server started after the service was saved', () => {
     beforeAll(async () => {
       server = await startServer();
     }, 120_000);
@@ -220,7 +262,7 @@ describe('OGC API Features, against a real API instance', () => {
       expect(api.status).toBe(200);
       expect(api.headers['content-type']).toContain('application/vnd.oai.openapi+json');
       expect(api.body.openapi).toBe('3.0.3');
-      expect(Object.keys(api.body.paths)).toContain('/collections/buildings/items');
+      expect(Object.keys(api.body.paths)).toContain('/collections/{collectionId}/items');
     });
 
     it('lists the collection, with its extent and links', async () => {
@@ -239,7 +281,8 @@ describe('OGC API Features, against a real API instance', () => {
       const queryables = await get('/ogc/survey/collections/buildings/queryables');
       expect(queryables.status).toBe(200);
       expect(queryables.headers['content-type']).toContain('application/schema+json');
-      expect(queryables.body.properties).toEqual({ name: { type: 'string', title: 'Name' } });
+      expect(queryables.body.properties).toEqual({ geometry: { format: 'geometry-any' }, name: { type: 'string', title: 'Name' } });
+      expect((await get('/ogc/survey/collections/nope/queryables')).status).toBe(404);
     });
 
     it('pages the features, with next and prev links', async () => {
@@ -248,7 +291,7 @@ describe('OGC API Features, against a real API instance', () => {
       expect(first.headers['content-type']).toMatch(/^application\/geo\+json/);
       expect(first.body.type).toBe('FeatureCollection');
       expect(first.body.numberReturned).toBe(2);
-      expect(first.body.features.map((f: { id: string }) => f.id)).toEqual(['a1', 'b2']);
+      expect(first.body.features.map((f: { links: Array<{ href: string }> }) => f.links[0]!.href.split('/').pop())).toEqual(['a1', 'b2']);
       expect(first.body.features[0]).toMatchObject({
         geometry: { type: 'Point', coordinates: [115.86, -31.95] },
         properties: { name: 'Perth Hall', height: 12 },
@@ -257,28 +300,29 @@ describe('OGC API Features, against a real API instance', () => {
       expect(next.href).toBe('https://maps.example.org/ogc/survey/collections/buildings/items?offset=2');
 
       const second = await get('/ogc/survey/collections/buildings/items?offset=2');
-      expect(second.body.features.map((f: { id: string }) => f.id)).toEqual(['c3']);
+      expect(second.body.features.map((f: { id: string }) => f.id)).toEqual(['https://example.org/building/c3']);
       const rels = second.body.links.map((link: { rel: string }) => link.rel);
       expect(rels).toContain('prev');
       expect(rels).not.toContain('next');
     });
 
     it('filters by bbox, datetime and a queryable', async () => {
+      const featureIds = (body: Json) => body.features.map((f: { id: string }) => f.id.split('/').pop());
       const bbox = await get('/ogc/survey/collections/buildings/items?bbox=150,-35,153,-30');
-      expect(bbox.body.features.map((f: { id: string }) => f.id)).toEqual(['c3']);
+      expect(featureIds(bbox.body)).toEqual(['c3']);
       const across = await get('/ogc/survey/collections/buildings/items?bbox=150,-35,-170,-30');
-      expect(across.body.features.map((f: { id: string }) => f.id)).toEqual(['c3']);
+      expect(featureIds(across.body)).toEqual(['c3']);
       const threeD = await get('/ogc/survey/collections/buildings/items?bbox=150,-35,0,153,-30,100');
-      expect(threeD.body.features.map((f: { id: string }) => f.id)).toEqual(['c3']);
+      expect(featureIds(threeD.body)).toEqual(['c3']);
       const datetime = await get('/ogc/survey/collections/buildings/items?datetime=2025-01-01T00:00:00Z/..');
-      expect(datetime.body.features.map((f: { id: string }) => f.id)).toEqual(['b2']);
+      expect(featureIds(datetime.body)).toEqual(['b2']);
       const name = await get('/ogc/survey/collections/buildings/items?name=Perth%20Hall');
-      expect(name.body.features.map((f: { id: string }) => f.id)).toEqual(['a1']);
+      expect(featureIds(name.body)).toEqual(['a1']);
       const filter = (cql: object) => `/ogc/survey/collections/buildings/items?filter-lang=cql2-json&filter=${encodeURIComponent(JSON.stringify(cql))}`;
       const either = await get(filter({ op: 'in', args: [{ property: 'name' }, ['Perth Hall', 'Sydney Store']] }));
-      expect(either.body.features.map((f: { id: string }) => f.id)).toEqual(['a1', 'c3']);
+      expect(featureIds(either.body)).toEqual(['a1', 'c3']);
       const both = await get(`${filter({ op: 'in', args: [{ property: 'name' }, ['Perth Hall', 'Sydney Store']] })}&name=Sydney%20Store`);
-      expect(both.body.features.map((f: { id: string }) => f.id)).toEqual(['c3']);
+      expect(featureIds(both.body)).toEqual(['c3']);
       const none = await get(`${filter({ op: '=', args: [{ property: 'name' }, 'Perth Hall'] })}&name=Sydney%20Store`);
       expect(none.status).toBe(200);
       expect(none.body.features).toEqual([]);
@@ -327,6 +371,7 @@ describe('OGC API Features, against a real API instance', () => {
         const template = await get('/ogc/survey/collections/buildings/sparql/template');
         expect(template.status).toBe(200);
         expect(template.body).toContain('VALUES ?name { UNDEF }');
+        expect(template.body).toContain('?featureId');
         expect(template.body).toContain('LIMIT 0001');
       } finally {
         setEnv('SQLIB_OGC_SPARQL', undefined);
@@ -338,7 +383,7 @@ describe('OGC API Features, against a real API instance', () => {
         method: 'POST',
         url: '/execute',
         headers: { 'content-type': 'application/json', accept: 'application/sparql-results+json', 'x-sqlib-explain': 'guess' },
-        payload: { targetId: ids.query },
+        payload: { targetId: ids.items },
       });
       expect(String(response.headers['content-type'])).not.toMatch(/sparql-query/);
       expect(response.body).not.toContain('SELECT');
@@ -347,7 +392,7 @@ describe('OGC API Features, against a real API instance', () => {
     it('serves one feature by its id, and 404 for none', async () => {
       const one = await get('/ogc/survey/collections/buildings/items/b2');
       expect(one.status).toBe(200);
-      expect(one.body).toMatchObject({ type: 'Feature', id: 'b2', properties: { name: 'Darwin Depot' } });
+      expect(one.body).toMatchObject({ type: 'Feature', id: 'https://example.org/building/b2', properties: { name: 'Darwin Depot' } });
       expect(one.body.links[0].href).toBe('https://maps.example.org/ogc/survey/collections/buildings/items/b2');
       const none = await get('/ogc/survey/collections/buildings/items/zz9');
       expect(none.status).toBe(404);
@@ -355,14 +400,14 @@ describe('OGC API Features, against a real API instance', () => {
   });
 
   describe('a server with MCP_CATALOGUE=published', () => {
-    it('serves the collections, and runs their pinned version through /execute', async () => {
+    it('serves the collections, and runs the pinned query versions through /execute', async () => {
       setEnv('MCP_CATALOGUE', 'published');
       const published = await startServer();
       const items = await send(published, 'GET', '/ogc/survey/collections/buildings/items?limit=1');
       expect(items.status).toBe(200);
-      expect(items.body.features.map((f: { id: string }) => f.id)).toEqual(['a1']);
+      expect(items.body.features.map((f: { id: string }) => f.id)).toEqual(['https://example.org/building/a1']);
       expect((await send(published, 'GET', '/ogc/survey/conformance')).status).toBe(200);
-      expect((await send(published, 'GET', `/queries/${encodeURIComponent(ids.query)}`)).status).toBe(404);
+      expect((await send(published, 'GET', `/queries/${encodeURIComponent(ids.itemsQuery)}`)).status).toBe(404);
     }, 120_000);
   });
 });

@@ -1,9 +1,9 @@
 /**
  * Entity schema for OgcService (stable pointer).
  *
- * An OGC API Features service: a slug, which is its path under `/ogc/`, a
- * title and a description. Its collections are on the version
- * (`OgcServiceVersion`). See `docs/proposals/ogc-services.md`.
+ * An OGC API Features service: its path under `/ogc/`, a title and a
+ * description. Its five queries are on the version (`OgcServiceVersion`).
+ * See `docs/proposals/ogc-services.md`.
  */
 
 import type { Schema } from '../schema.js';
@@ -19,9 +19,9 @@ export const OgcServiceSchema = {
     '@id': sdo.description,
     '@optional': true,
   },
-  /** The service's path under `/ogc/`: one segment, unique in the deployment. */
-  slug: {
-    '@id': sqlib.slug,
+  /** The service's path under `/ogc/`: one to three segments, unique in the deployment. */
+  path: {
+    '@id': sqlib.ogcPath,
     '@type': xsd.string,
   },
   currentVersion: {
@@ -55,7 +55,7 @@ export interface PersistedOgcService {
   '@type'?: 'OgcService';
   name: string;
   description?: string | null;
-  slug: string;
+  path: string;
   currentVersion?: string | null;
   isPartOf: string[];
   dateCreated?: string | null;

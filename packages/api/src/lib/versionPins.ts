@@ -124,12 +124,10 @@ function* holdings(): Generator<{ heldBy: Entity; heldByType: HolderType; pinned
     for (const id of idsOf(pinned)) yield { heldBy: version, heldByType: 'EtlJobVersion', pinned: id };
   }
 
-  // An OGC service version holds each query version a collection pins. A
-  // collection without a pin follows the environment, so it holds nothing.
+  // An OGC service version holds each query version it runs.
   for (const version of list('OgcServiceVersion')) {
-    const collections = Array.isArray(version.collections) ? (version.collections as Array<{ queryVersion?: unknown }>) : [];
-    for (const collection of collections) {
-      for (const pinned of idsOf(collection.queryVersion)) yield { heldBy: version, heldByType: 'OgcServiceVersion', pinned };
+    for (const field of ['collectionsQuery', 'collectionQuery', 'itemsQuery', 'itemQuery', 'queryablesQuery']) {
+      for (const pinned of idsOf(version[field])) yield { heldBy: version, heldByType: 'OgcServiceVersion', pinned };
     }
   }
 

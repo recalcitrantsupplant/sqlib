@@ -1,23 +1,24 @@
 /**
- * `/ogc-services` — OGC API Features services, each served at `/ogc/{slug}`.
+ * `/ogc-services` — OGC API Features services, each served at `/ogc/{path}`.
  *
  * The pointer + immutable version pattern every library entity uses: an
- * OgcService carries the name, the slug and the library, an
- * OgcServiceVersion the collections. A version is checked against the
- * queries it names when it is saved (`lib/OgcServiceVersionWriter.ts`), and
- * the OGC routes serve the new version at their next request
- * (`server/ogcRoutes.ts`). See `docs/proposals/ogc-services.md`.
+ * OgcService carries the name and the path, an OgcServiceVersion the five
+ * query versions, the backend and the page sizes. A version is checked when
+ * it is saved (`lib/OgcServiceVersionWriter.ts`), and the OGC routes serve
+ * the new version at their next request (`server/ogcRoutes.ts`). Only
+ * administrators create, change or delete a service, as for backends. See
+ * `docs/proposals/ogc-services.md`.
  */
 import type { FastifyInstance } from 'fastify';
 import { registerVersionedEntityRoutes, type StoredEntity } from './versionedEntity.js';
 import { createOgcServiceSchema, updateOgcServiceSchema } from '@sparql-query-lib/contracts/schema';
-import { OGC_SERVICE_SLUG_PATTERN, type OgcServiceCollection } from '@sparql-query-lib/tools';
-import { annotateOgcServiceVersion, createOgcServiceVersion } from '../lib/OgcServiceVersionWriter.js';
+import { OGC_MAX_PAGE_SIZE } from '@sparql-query-lib/tools';
+import { annotateOgcServiceVersion, createOgcServiceVersion, type CreateOgcServiceVersionInput } from '../lib/OgcServiceVersionWriter.js';
 import { registerEntityAuthGuard } from '../auth/entityGuard.js';
+import { requireAdmin } from '../auth/enforce.js';
 import { RouteError } from './route-helpers.js';
-import { getCacheCoordinator } from '../lib/CacheCoordinatorProvider.js';
-import { ogcServiceProblems } from '../lib/publishedTools.js';
-import { OGC_SERVICE_COLLECTIONS } from '../persistence/jsonShapes.js';
+import { collectOgcServices, ogcServicePathProblem } from '../lib/ogcServices.js';
+import { OGC_JSON_LD_CONTEXT } from '../persistence/jsonShapes.js';
 import { toRestApi } from '../persistence/utils/id-adapter.js';
 import type { PersistedOgcService } from '../persistence/schemas/OgcServiceSchema.js';
 
@@ -27,7 +28,7 @@ export const ogcServiceResponseSchema = {
     id: { type: 'string' },
     name: { type: 'string' },
     description: { type: 'string', nullable: true },
-    slug: { type: 'string' },
+    path: { type: 'string' },
     currentVersion: { type: 'string', nullable: true },
     currentVersionNumber: { type: 'integer', nullable: true },
     isPartOf: { type: 'array', items: { type: 'string' } },
@@ -35,10 +36,10 @@ export const ogcServiceResponseSchema = {
     dateModified: { type: 'string', format: 'date-time', nullable: true },
     createdBy: { type: 'string', nullable: true },
     modifiedBy: { type: 'string', nullable: true },
-    /** Why a collection of the served version is left out, one line each. Empty when all are served. */
+    /** Why the service is not served, one line each. Empty when it is served. */
     problems: { type: 'array', items: { type: 'string' } },
   },
-  required: ['id', 'name', 'slug', 'isPartOf'],
+  required: ['id', 'name', 'path', 'isPartOf'],
   additionalProperties: false,
 } as const;
 
@@ -49,60 +50,73 @@ const ogcServiceVersionResponseSchema = {
     isPartOf: { type: 'string' },
     version: { type: 'integer' },
     immutable: { type: 'boolean', nullable: true },
-    collections: OGC_SERVICE_COLLECTIONS.jsonSchema,
+    collectionsQuery: { type: 'string' },
+    collectionQuery: { type: 'string' },
+    itemsQuery: { type: 'string' },
+    itemQuery: { type: 'string' },
+    queryablesQuery: { type: 'string', nullable: true },
+    backend: { type: 'string' },
+    pageSize: { type: 'integer', minimum: 1, maximum: OGC_MAX_PAGE_SIZE },
+    pageSizeMax: { type: 'integer', minimum: 1, maximum: OGC_MAX_PAGE_SIZE },
+    jsonLdContext: { ...OGC_JSON_LD_CONTEXT.jsonSchema, nullable: true },
     comment: { type: 'string', nullable: true },
     dateCreated: { type: 'string', format: 'date-time', nullable: true },
     dateModified: { type: 'string', format: 'date-time', nullable: true },
     createdBy: { type: 'string', nullable: true },
     modifiedBy: { type: 'string', nullable: true },
   },
-  required: ['id', 'isPartOf', 'version', 'collections'],
+  required: ['id', 'isPartOf', 'version', 'collectionsQuery', 'collectionQuery', 'itemsQuery', 'itemQuery', 'backend', 'pageSize', 'pageSizeMax'],
   additionalProperties: false,
 } as const;
 
 const createOgcServiceVersionBodySchema = {
   type: 'object',
   properties: {
-    collections: OGC_SERVICE_COLLECTIONS.jsonSchema,
+    collectionsQuery: { type: 'string' },
+    collectionQuery: { type: 'string' },
+    itemsQuery: { type: 'string' },
+    itemQuery: { type: 'string' },
+    queryablesQuery: { type: 'string', nullable: true },
+    backend: { type: 'string' },
+    pageSize: { type: 'integer', minimum: 1, maximum: OGC_MAX_PAGE_SIZE },
+    pageSizeMax: { type: 'integer', minimum: 1, maximum: OGC_MAX_PAGE_SIZE },
+    jsonLdContext: { ...OGC_JSON_LD_CONTEXT.jsonSchema, nullable: true },
     comment: { type: 'string', nullable: true },
   },
-  required: ['collections'],
+  required: ['collectionsQuery', 'collectionQuery', 'itemsQuery', 'itemQuery', 'backend'],
   additionalProperties: false,
 } as const;
 
-/** Collections are accepted by the wire schema so the handler can answer them with the 409 that says why. */
 const annotateOgcServiceVersionBodySchema = {
   type: 'object',
   properties: {
-    collections: { type: 'array', nullable: true },
     comment: { type: 'string', nullable: true },
   },
   additionalProperties: false,
 } as const;
 
-const SLUG = new RegExp(OGC_SERVICE_SLUG_PATTERN);
-
-/** Refuse a slug that is not one lower-case path segment, or that another service has. */
-function checkSlug(slug: unknown, exceptId: string | null): string {
-  if (typeof slug !== 'string' || !SLUG.test(slug)) {
-    throw new RouteError(400, { error: 'slug: use lower-case letters, digits and "-", starting with a letter or digit, at most 64.' });
-  }
-  const holder = (getCacheCoordinator().list('OgcService') as PersistedOgcService[])
-    .find(service => service.slug === slug && service.$id !== exceptId);
-  if (holder) throw new RouteError(409, { error: `The slug "${slug}" is already used by OGC service "${holder.name}".` });
-  return slug;
+/** Refuse a path that breaks the path rules (400), or that another service has (409). */
+function checkPath(path: unknown, exceptId: string | null): string {
+  const problem = ogcServicePathProblem(path, exceptId);
+  if (problem) throw new RouteError(problem.status, { error: problem.message });
+  return path as string;
 }
+
+const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export default async function (fastify: FastifyInstance) {
   // Nothing here executes and nothing is a stateless helper, so nothing is exempt.
   registerEntityAuthGuard(fastify, { executeSuffixes: [], exemptSuffixes: [] });
+  fastify.addHook('preHandler', async request => {
+    if (MUTATING.has(request.method)) requireAdmin(request, 'changing OGC services');
+  });
 
   /** The problem lines, collected once per request: a listing presents every service. */
   const problemsByRequest = new WeakMap<object, Map<string, string[]>>();
   const present = (entity: StoredEntity, request: object) => {
     let problems = problemsByRequest.get(request);
     if (!problems) {
-      problems = ogcServiceProblems();
+      problems = collectOgcServices().problems;
       problemsByRequest.set(request, problems);
     }
     return { ...toRestApi<Record<string, unknown>>(entity), problems: problems.get(entity.$id) ?? [] };
@@ -127,21 +141,18 @@ export default async function (fastify: FastifyInstance) {
       getVersion: { tags: ['OgcService'], summary: 'Get OGC service version', response: { 200: ogcServiceVersionResponseSchema } },
       patchVersion: {
         tags: ['OgcService'],
-        summary: 'Annotate an OGC service version (comment only; collections are immutable)',
+        summary: 'Annotate an OGC service version (comment only; the queries are immutable)',
         body: annotateOgcServiceVersionBodySchema,
         response: { 200: ogcServiceVersionResponseSchema },
       },
       deleteVersion: { tags: ['OgcService'], summary: 'Delete OGC service version', response: { 204: { type: 'null' } } },
     },
-    beforeCreate: ({ body }) => ({ slug: checkSlug(body.slug, null) }),
+    beforeCreate: ({ body }) => ({ path: checkPath(body.path, null) }),
     beforeUpdate: ({ current, updates }) => {
-      if (updates.slug !== undefined) updates.slug = checkSlug(updates.slug, current.$id);
+      if (updates.path !== undefined) updates.path = checkPath(updates.path, current.$id);
     },
     createVersion: async ({ parent, body }) => {
-      const created = await createOgcServiceVersion(parent as unknown as PersistedOgcService, {
-        collections: body.collections as OgcServiceCollection[],
-        comment: (body.comment as string | null | undefined) ?? null,
-      });
+      const created = await createOgcServiceVersion(parent as unknown as PersistedOgcService, body as unknown as CreateOgcServiceVersionInput);
       return { created: created as unknown as StoredEntity };
     },
     annotateVersion: async (version, annotations) => await annotateOgcServiceVersion(version.$id, {

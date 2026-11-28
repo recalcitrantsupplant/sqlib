@@ -19,7 +19,7 @@ const ogcServiceShape = {
   id: iriString,
   name: z.string().min(1, 'Name is required'),
   description: nullableString,
-  slug: z.string().min(1, 'Slug is required'),
+  path: z.string().min(1, 'Path is required'),
   currentVersion: optionalIriString,
   currentVersionNumber: nullableInteger,
   isPartOf: iriArray.min(1, 'isPartOf must contain at least one library'),

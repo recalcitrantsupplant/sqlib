@@ -347,20 +347,32 @@ for (const query of manifest.queries ?? []) {
   tally('query', 'queries');
 }
 
-// 6c. OGC services. Each collection file is a collection of the service: the
-//     query it runs, the `ogc` mapping, and the JSON-LD terms. A service is
-//     served at `/ogc/{slug}`.
+// 6c. OGC services. A service runs five queries of the manifest, each
+//     pinned at the version just seeded, and is served at `/ogc/{path}`.
 for (const service of withOgc ? manifest.ogcServices ?? [] : []) {
   actAs(service.author);
   const created = await call('POST', '/ogc-services', {
     ...(service.id ? { id: service.id } : {}),
     name: service.name,
     description: describe(service),
-    slug: service.slug,
+    path: service.path,
     isPartOf: [libraryId],
   });
+  const pinned = key => {
+    const version = queryVersions.get(service[key]);
+    if (!version) throw new Error(`OGC service ${service.name}: ${key} names ${service[key]}, which is not a query of the manifest`);
+    return version.queryVersion.id;
+  };
   await call('POST', `/ogc-services/${encodeURIComponent(created.id)}/versions`, {
-    collections: service.collections.map(file => JSON.parse(text(file))),
+    collectionsQuery: pinned('collectionsQuery'),
+    collectionQuery: pinned('collectionQuery'),
+    itemsQuery: pinned('itemsQuery'),
+    itemQuery: pinned('itemQuery'),
+    ...(service.queryablesQuery ? { queryablesQuery: pinned('queryablesQuery') } : {}),
+    backend: service.backend,
+    ...(service.pageSize ? { pageSize: service.pageSize } : {}),
+    ...(service.pageSizeMax ? { pageSizeMax: service.pageSizeMax } : {}),
+    ...(service.jsonLdContext ? { jsonLdContext: service.jsonLdContext } : {}),
     ...(service.comment ? { comment: service.comment } : {}),
   });
   tally('OGC service');

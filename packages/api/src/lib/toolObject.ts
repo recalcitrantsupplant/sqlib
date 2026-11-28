@@ -10,11 +10,8 @@
  * at the next start. See `docs/guides/publishing-tools.md`.
  */
 import {
-  checkOgcObject,
   checkToolObject,
   type DetectedInputs,
-  type OgcCheckContext,
-  type OgcObject,
   type ToolObject,
   type ToolTargetKind,
 } from '@sparql-query-lib/tools';
@@ -140,25 +137,3 @@ export function groupInputs(options: {
   return { tables, limits: [...limits], offsets: [...offsets] };
 }
 
-type StoredOgc = OgcObject | null | undefined;
-
-/**
- * The `ogc` object a new query version stores: none. A collection is now
- * configured on an OGC service (`/ogc-services`, `docs/proposals/ogc-services.md`),
- * so a body that sends an `ogc` object is refused with a message that says
- * where it goes, and an older version's object is not copied forward.
- * `"ogc": null` is accepted, so a client that clears it still saves.
- */
-export function resolveVersionOgc(options: {
-  body: Record<string, unknown>;
-  previous: { version?: number | null; ogc?: StoredOgc } | null | undefined;
-  context: OgcCheckContext | null;
-}): OgcObject | undefined {
-  const sent = options.body.ogc;
-  if (sent !== undefined && sent !== null) {
-    throw new ToolObjectError(
-      'ogc: a query version no longer carries an OGC collection. Add the query to an OGC service (/ogc-services) instead.',
-    );
-  }
-  return undefined;
-}
