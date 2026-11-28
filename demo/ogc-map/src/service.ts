@@ -5,7 +5,7 @@
 
 /** `config.json` beside the page. */
 export interface MapConfig {
-  /** The library slug whose service the page opens when no `url` is given. */
+  /** The path of the OGC service the page opens when no `url` is given, such as `rail`. */
   service?: string;
 }
 
@@ -38,10 +38,11 @@ export function resolveService(pageUrl: string, mapConfig: MapConfig | null, app
     if (api === 'browser' && (url === tabApi || url.startsWith(`${tabApi}/`))) return { kind: 'browser', url };
     return { kind: 'url', url };
   }
-  const slug = page.searchParams.get('service')?.trim() || mapConfig?.service;
-  if (!slug || !api) return null;
-  if (api === 'browser') return { kind: 'browser', url: `${tabApi}/ogc/${encodeURIComponent(slug)}` };
-  return { kind: 'api', apiBaseUrl: api, url: `${api.replace(/\/+$/, '')}/ogc/${encodeURIComponent(slug)}` };
+  const path = page.searchParams.get('service')?.trim() || mapConfig?.service;
+  if (!path || !api) return null;
+  const encoded = path.split('/').map(encodeURIComponent).join('/');
+  if (api === 'browser') return { kind: 'browser', url: `${tabApi}/ogc/${encoded}` };
+  return { kind: 'api', apiBaseUrl: api, url: `${api.replace(/\/+$/, '')}/ogc/${encoded}` };
 }
 
 export interface Link {

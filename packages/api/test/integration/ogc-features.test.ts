@@ -281,7 +281,7 @@ describe('OGC API Features, against a real API instance', () => {
       const queryables = await get('/ogc/survey/collections/buildings/queryables');
       expect(queryables.status).toBe(200);
       expect(queryables.headers['content-type']).toContain('application/schema+json');
-      expect(queryables.body.properties).toEqual({ geometry: { format: 'geometry-any' }, name: { type: 'string', title: 'Name' } });
+      expect(queryables.body.properties).toEqual({ name: { type: 'string', title: 'Name' } });
       expect((await get('/ogc/survey/collections/nope/queryables')).status).toBe(404);
     });
 

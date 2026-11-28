@@ -116,8 +116,8 @@ function seed(noun: Noun): { id: string; url: string; v1: string; v2: string } {
   store.set(id, {
     $id: id, '@type': noun.type, name: 'Seeded', isPartOf: noun.single ? LIBRARY : [LIBRARY],
     currentVersion: v2, dateModified: stamp(),
-    // A test's subject and an OGC service's slug; ignored by every other noun.
-    subject: 'urn:sqlib:query:subject', subjectKind: 'query', slug: 'seeded',
+    // A test's subject and an OGC service's path; ignored by every other noun.
+    subject: 'urn:sqlib:query:subject', subjectKind: 'query', path: 'seeded',
   });
   for (const [versionId, number] of [[v1, 1], [v2, 2]] as const) {
     store.set(versionId, {
@@ -126,7 +126,9 @@ function seed(noun: Noun): { id: string; url: string; v1: string; v2: string } {
       // The content field each noun's response schema requires; the others
       // are dropped by the serializer.
       queryString: 'SELECT * WHERE { ?s ?p ?o }', ruleString: '', dataString: '',
-      contentString: '', contentFormat: 'text/turtle', expectationKind: 'smoke', collections: [],
+      contentString: '', contentFormat: 'text/turtle', expectationKind: 'smoke',
+      collectionsQuery: 'urn:q:v1', collectionQuery: 'urn:q:v1', itemsQuery: 'urn:q:v1', itemQuery: 'urn:q:v1',
+      backend: 'urn:b', pageSize: 10, pageSizeMax: 1000,
     });
   }
   return { id, url: `/${noun.path}/${encodeURIComponent(id)}`, v1, v2 };
@@ -175,7 +177,7 @@ describe.each(NOUNS)('/$path', noun => {
       const extra = `urn:sqlib:${noun.path}:${name}`;
       store.set(extra, {
         $id: extra, '@type': noun.type, name, isPartOf: noun.single ? LIBRARY : [LIBRARY],
-        subject: 'urn:sqlib:query:subject', subjectKind: 'query', slug: name.toLowerCase(),
+        subject: 'urn:sqlib:query:subject', subjectKind: 'query', path: name.toLowerCase(),
       });
     }
     const names = (response: { json: () => Array<{ name: string }> }) => response.json().map(entity => entity.name);
@@ -198,7 +200,7 @@ describe.each(NOUNS)('/$path', noun => {
     store.set(OTHER, { $id: OTHER, '@type': 'Library', name: 'Other' });
     store.set(elsewhere, {
       $id: elsewhere, '@type': noun.type, name: 'Elsewhere', isPartOf: noun.single ? OTHER : [OTHER],
-      subject: 'urn:sqlib:query:subject', subjectKind: 'query', slug: 'elsewhere',
+      subject: 'urn:sqlib:query:subject', subjectKind: 'query', path: 'elsewhere',
     });
     const names = (response: { json: () => Array<{ name: string }> }) => response.json().map(entity => entity.name);
 

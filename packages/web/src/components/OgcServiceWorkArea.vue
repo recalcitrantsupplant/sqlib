@@ -29,20 +29,20 @@
         <section class="group">
           <SectionLabel as="h3" size="md">Service</SectionLabel>
           <div class="service-fields">
-            <FormField label="Slug">
+            <FormField label="Path">
               <input
-                v-model="slug"
-                class="control control-mono slug-input"
-                :class="{ 'control-invalid': slug !== '' && !slugValid }"
-                data-testid="ogc-service-slug"
+                v-model="path"
+                class="control control-mono path-input"
+                :class="{ 'control-invalid': path !== '' && !pathValid }"
+                data-testid="ogc-service-path"
                 spellcheck="false"
-                :title="slugValid || slug === '' ? undefined : 'Lower-case letters, digits and -, at most 64'"
+                :title="pathValid || path === '' ? undefined : 'One to three segments of a-z, 0-9 and -'"
               >
             </FormField>
             <FormField label="URL" as="div" grow>
               <div class="url-row">
                 <a
-                  v-if="slugValid && serviceId && !isScratch"
+                  v-if="pathValid && serviceId && !isScratch"
                   class="url-text"
                   :href="serviceUrl"
                   target="_blank"
@@ -50,7 +50,7 @@
                   data-testid="ogc-service-url"
                 >{{ serviceUrl }}</a>
                 <span v-else class="url-text url-text--pending" data-testid="ogc-service-url">{{ serviceUrl }}</span>
-                <CopyButton :text="slugValid ? serviceUrl : ''" subject="service URL" size="sm" testid="ogc-service-copy-url" />
+                <CopyButton :text="pathValid ? serviceUrl : ''" subject="service URL" size="sm" testid="ogc-service-copy-url" />
                 <a
                   v-if="mapUrl"
                   class="btn-compact map-link"
@@ -60,9 +60,23 @@
                   data-testid="ogc-service-map"
                 >
                   <MapIcon :size="13" />
-                  Map
+                  Open map
                 </a>
               </div>
+            </FormField>
+          </div>
+          <div class="service-fields">
+            <FormField label="Backend" grow>
+              <select v-model="config.backend" class="control" data-testid="ogc-service-backend">
+                <option value="">—</option>
+                <option v-for="backend in backendOptions" :key="backend.id" :value="backend.id">{{ backend.name }}</option>
+              </select>
+            </FormField>
+            <FormField label="Page size" class="field-number">
+              <input v-model.number="config.pageSize" class="control" type="number" min="1" :max="config.pageSizeMax" data-testid="ogc-service-page-size">
+            </FormField>
+            <FormField label="Max" class="field-number">
+              <input v-model.number="config.pageSizeMax" class="control" type="number" min="1" max="10000" data-testid="ogc-service-page-max">
             </FormField>
           </div>
         </section>
@@ -76,84 +90,65 @@
 
         <section class="group">
           <div class="group-head">
-            <SectionLabel as="h3" size="md" :count="collections.length">Collections</SectionLabel>
+            <SectionLabel as="h3" size="md">Queries</SectionLabel>
             <a
               class="help-link"
-              :href="COLLECTIONS_DOC"
+              :href="FEATURES_DOC"
               target="_blank"
               rel="noopener"
-              title="OGC API Features: collections"
-              aria-label="OGC API Features: collections"
+              title="OGC API Features"
+              aria-label="OGC API Features"
             ><CircleHelp :size="13" /></a>
-            <button
-              type="button"
-              class="btn-compact add-button"
-              data-testid="ogc-service-add-collection"
-              @click="addCollection"
-            >
-              <Plus :size="13" />
-              Add
-            </button>
           </div>
 
-          <div v-if="collections.length" class="table-scroll">
-            <table class="collections-table" data-testid="ogc-service-collections">
-              <thead>
-                <tr>
-                  <th>Id</th>
-                  <th>Title</th>
-                  <th>Query</th>
-                  <th>Version</th>
-                  <th class="numeric">Queryables</th>
-                  <th title="JSON-LD terms">JSON-LD</th>
-                  <th class="actions-cell"><span class="visually-hidden">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(collection, index) in collections"
-                  :key="index"
-                  :class="{ selected: selectedIndex === index }"
-                  :data-testid="`ogc-collection-${collection.collectionId || index}`"
-                  :title="`Edit ${collection.collectionId || 'collection'}`"
-                  tabindex="0"
-                  @click="editCollection(index)"
-                  @keydown.enter.self="editCollection(index)"
-                >
-                  <td class="mono">{{ collection.collectionId || '—' }}</td>
-                  <td>{{ collection.title || '—' }}</td>
-                  <td>
-                    <NuxtLink
-                      v-if="collection.query"
-                      class="query-link"
-                      :to="queryLink(collection)"
-                      @click.stop
-                    >{{ queryName(collection.query) }}</NuxtLink>
-                    <span v-else class="cell-muted">—</span>
-                  </td>
-                  <td class="version-cell" :class="{ 'cell-muted': !collection.queryVersion }">{{ versionLabel(collection, versionNumbers) }}</td>
-                  <td class="numeric">{{ queryableCount(collection) }}</td>
-                  <td>
-                    <Check v-if="hasContext(collection)" :size="13" aria-label="Has JSON-LD terms" />
-                    <span v-else class="cell-muted">—</span>
-                  </td>
-                  <td class="actions-cell">
+          <ul class="slots" data-testid="ogc-service-slots">
+            <li
+              v-for="slot in OGC_SLOTS"
+              :key="slot"
+              class="slot"
+              :class="{ selected: selectedSlot === slot }"
+              :data-testid="`ogc-slot-${slot}`"
+              tabindex="0"
+              @click="selectSlot(slot)"
+              @keydown.enter.self="selectSlot(slot)"
+            >
+              <div class="slot-head">
+                <span class="slot-label" :title="SLOT_ROUTE[slot]">{{ SLOT_LABEL[slot] }}</span>
+                <template v-if="pinnedOf(slot)">
+                  <NuxtLink class="query-link" :to="queryLink(slot)" @click.stop>{{ pinnedOf(slot)!.queryName }}</NuxtLink>
+                  <span class="version-pill">v{{ pinnedOf(slot)!.version }}</span>
+                  <template v-if="newerOf(slot)">
+                    <span class="newer-icon" title="Newer version available" aria-label="Newer version available"><Info :size="13" aria-hidden="true" /></span>
                     <button
                       type="button"
-                      class="icon-control icon-control--sm"
-                      :title="`Remove ${collection.collectionId || 'collection'}`"
-                      :aria-label="`Remove ${collection.collectionId || 'collection'}`"
-                      :data-testid="`ogc-collection-remove-${index}`"
-                      @click.stop="removeCollection(index)"
-                    >
-                      <Trash2 />
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <EmptyState v-else title="No collections" size="sm" boxed />
+                      class="btn-compact"
+                      :data-testid="`ogc-slot-use-${slot}`"
+                      @click.stop="useNewer(slot)"
+                    >Use v{{ newerOf(slot)!.version }}</button>
+                  </template>
+                </template>
+                <div v-else class="slot-picker" @click.stop>
+                  <SearchSelect
+                    :model-value="null"
+                    :options="queryOptions"
+                    :placeholder="slot === 'queryables' ? 'None' : 'Choose a query'"
+                    :test-id="`ogc-slot-pick-${slot}`"
+                    :aria-label="`${SLOT_LABEL[slot]} query`"
+                    @update:model-value="(queryId) => chooseQuery(slot, queryId)"
+                  />
+                </div>
+              </div>
+              <div v-if="chipsOf(slot).length" class="chips">
+                <span
+                  v-for="chip in chipsOf(slot)"
+                  :key="chip.label"
+                  class="chip"
+                  :class="{ 'chip--missing': chip.state === 'missing' }"
+                  :title="chip.title"
+                >{{ chip.label }}</span>
+              </div>
+            </li>
+          </ul>
 
           <InlineNote v-if="saveError" tone="danger" data-testid="ogc-service-error">{{ saveError }}</InlineNote>
         </section>
@@ -180,241 +175,115 @@
         :tabs="inspectorTabs"
         testid="ogc-service-inspector"
       >
-        <template #collection>
-          <div v-if="form" class="editor" data-testid="ogc-collection-editor">
-            <InlineNote v-if="saveError" tone="danger" class="editor-error">{{ saveError }}</InlineNote>
-
+        <template #query>
+          <div v-if="selectedSlot" class="editor" data-testid="ogc-slot-editor">
             <section class="editor-group">
+              <SectionLabel as="h4">{{ SLOT_LABEL[selectedSlot] }}</SectionLabel>
               <div class="field-row">
                 <FormField label="Query" as="div" grow>
                   <SearchSelect
-                    :model-value="form.query || null"
+                    :model-value="selectedPin?.queryId ?? null"
                     :options="queryOptions"
                     placeholder="Choose a query"
-                    test-id="ogc-collection-query"
+                    :empty-label="selectedSlot === 'queryables' ? 'None' : undefined"
+                    test-id="ogc-slot-query"
                     aria-label="Query"
-                    @update:model-value="chooseQuery"
+                    @update:model-value="(queryId) => chooseQuery(selectedSlot!, queryId)"
                   />
                 </FormField>
                 <FormField label="Version">
-                  <template #actions>
-                    <InfoHint label="Version">Empty follows the query's version in the deployment's environment.</InfoHint>
-                  </template>
-                  <select v-model="form.queryVersion" class="control" data-testid="ogc-collection-query-version" :disabled="!form.query">
-                    <option value="">Follows environment</option>
-                    <option v-for="version in formQueryVersions" :key="version.id" :value="version.id">v{{ version.version }}</option>
+                  <select
+                    class="control"
+                    data-testid="ogc-slot-version"
+                    :value="config[SLOT_FIELD[selectedSlot]]"
+                    :disabled="!selectedPin"
+                    @change="config[SLOT_FIELD[selectedSlot!]] = ($event.target as HTMLSelectElement).value"
+                  >
+                    <option v-for="version in selectedVersions" :key="version.id" :value="version.id">v{{ version.version }}</option>
                   </select>
                 </FormField>
               </div>
               <InlineNote v-if="signatureError" tone="danger">{{ signatureError }}</InlineNote>
             </section>
 
-            <section class="editor-group">
-              <SectionLabel as="h4">Collection</SectionLabel>
-              <div class="field-row">
-                <FormField label="Id">
-                  <input v-model="form.collectionId" class="control control-mono" :class="invalid('Id')" data-testid="ogc-collection-id" spellcheck="false">
-                </FormField>
-                <FormField label="Title" grow>
-                  <input v-model="form.title" class="control" :class="invalid('Title')" data-testid="ogc-collection-title">
-                </FormField>
-                <FormField label="Mode">
-                  <template #actions>
-                    <InfoHint label="Mode">values: queryables fill VALUES clauses. cql2: filters go to a Lucene index.</InfoHint>
-                  </template>
-                  <select v-model="form.mode" class="control" data-testid="ogc-collection-mode">
-                    <option value="values">values</option>
-                    <option value="cql2">cql2</option>
-                  </select>
-                </FormField>
+            <section v-if="selectedSignature" class="editor-group">
+              <SectionLabel as="h4">Reserved names</SectionLabel>
+              <div class="chips">
+                <span
+                  v-for="chip in chipsOf(selectedSlot)"
+                  :key="chip.label"
+                  class="chip"
+                  :class="{ 'chip--missing': chip.state === 'missing' }"
+                  :title="chip.title"
+                >{{ chip.label }}</span>
               </div>
-              <FormField label="Description">
-                <textarea v-model="form.description" class="control control-area" rows="2" data-testid="ogc-collection-description" />
-              </FormField>
-            </section>
-
-            <section class="editor-group">
-              <SectionLabel as="h4">Features</SectionLabel>
-              <div class="field-row">
-                <FormField label="Feature column">
-                  <select v-model="form.featureVar" class="control control-mono" :class="invalid('Feature column')" data-testid="ogc-collection-feature">
-                    <option value="">—</option>
-                    <option v-for="column in withCurrent(outputs, form.featureVar)" :key="column" :value="column">?{{ column }}</option>
-                  </select>
-                </FormField>
-                <FormField label="Base IRI" grow>
-                  <template #actions>
-                    <InfoHint label="Base IRI">A feature's id is its IRI with this prefix removed.</InfoHint>
-                  </template>
-                  <input v-model="form.featureBase" class="control control-mono" :class="invalid('Base IRI')" data-testid="ogc-collection-feature-base" spellcheck="false" placeholder="https://example.org/">
-                </FormField>
-              </div>
-              <div class="field-row">
-                <FormField label="Geometry">
-                  <select v-model="form.geometryKind" class="control" data-testid="ogc-collection-geometry-kind">
-                    <option value="column">Column</option>
-                    <option value="point">Longitude, latitude</option>
-                    <option value="none">None</option>
-                  </select>
-                </FormField>
-                <FormField v-if="form.geometryKind === 'column'" label="Geometry column">
-                  <select v-model="form.geometry" class="control control-mono" data-testid="ogc-collection-geometry">
-                    <option value="">—</option>
-                    <option v-for="column in withCurrent(outputs, form.geometry)" :key="column" :value="column">?{{ column }}</option>
-                  </select>
-                </FormField>
-                <template v-else-if="form.geometryKind === 'point'">
-                  <FormField label="Longitude">
-                    <select v-model="form.pointLon" class="control control-mono" :class="invalid('Longitude')" data-testid="ogc-collection-lon">
-                      <option value="">—</option>
-                      <option v-for="column in withCurrent(outputs, form.pointLon)" :key="column" :value="column">?{{ column }}</option>
-                    </select>
-                  </FormField>
-                  <FormField label="Latitude">
-                    <select v-model="form.pointLat" class="control control-mono" :class="invalid('Latitude')" data-testid="ogc-collection-lat">
-                      <option value="">—</option>
-                      <option v-for="column in withCurrent(outputs, form.pointLat)" :key="column" :value="column">?{{ column }}</option>
-                    </select>
-                  </FormField>
+              <dl class="facts">
+                <template v-if="selectedSlot === 'items' || selectedSlot === 'item'">
+                  <dt>Properties</dt>
+                  <dd class="mono">{{ propertiesOf(selectedSignature).join(', ') || '—' }}</dd>
                 </template>
-              </div>
-            </section>
-
-            <section class="editor-group">
-              <SectionLabel as="h4">Parameters</SectionLabel>
-              <div class="field-row">
-                <FormField label="Limit">
-                  <select v-model="form.limit" class="control control-mono" data-testid="ogc-collection-limit">
-                    <option value="">—</option>
-                    <option v-for="name in withCurrent(signature?.limitParameters ?? [], form.limit)" :key="name" :value="name">LIMIT {{ name }}</option>
-                  </select>
-                </FormField>
-                <FormField label="Offset">
-                  <select v-model="form.offset" class="control control-mono" data-testid="ogc-collection-offset">
-                    <option value="">—</option>
-                    <option v-for="name in withCurrent(signature?.offsetParameters ?? [], form.offset)" :key="name" :value="name">OFFSET {{ name }}</option>
-                  </select>
-                </FormField>
-                <FormField label="Page size" class="field-number">
-                  <input v-model="form.pageSizeDefault" class="control" type="number" min="1" placeholder="10" data-testid="ogc-collection-page-default">
-                </FormField>
-                <FormField label="Max" class="field-number">
-                  <input v-model="form.pageSizeMax" class="control" type="number" min="1" placeholder="1000" data-testid="ogc-collection-page-max">
-                </FormField>
-              </div>
-              <FormField label="Bbox" as="div">
-                <template #actions>
-                  <InfoHint label="Bbox">Minimum longitude, minimum latitude, maximum longitude, maximum latitude.</InfoHint>
+                <template v-if="selectedSlot === 'items'">
+                  <dt>Queryables</dt>
+                  <dd class="mono">{{ queryablesOf(selectedSignature).join(', ') || '—' }}</dd>
                 </template>
-                <div class="quad">
-                  <select
-                    v-for="(label, position) in BBOX_LABELS"
-                    :key="label"
-                    v-model="form.bbox[position]"
-                    class="control control-mono"
-                    :aria-label="label"
-                    :title="label"
-                    :data-testid="`ogc-collection-bbox-${position}`"
-                  >
-                    <option value="">—</option>
-                    <option v-for="name in withCurrent(variables, form.bbox[position] ?? '')" :key="name" :value="name">?{{ name }}</option>
-                  </select>
-                </div>
-              </FormField>
-              <div class="field-row">
-                <FormField label="Datetime" as="div" class="field-wide">
-                  <div class="pair">
-                    <select v-model="form.datetimeStart" class="control control-mono" aria-label="Start" title="Start" data-testid="ogc-collection-datetime-start">
-                      <option value="">—</option>
-                      <option v-for="name in withCurrent(variables, form.datetimeStart)" :key="name" :value="name">?{{ name }}</option>
-                    </select>
-                    <select v-model="form.datetimeEnd" class="control control-mono" aria-label="End" title="End" data-testid="ogc-collection-datetime-end">
-                      <option value="">—</option>
-                      <option v-for="name in withCurrent(variables, form.datetimeEnd)" :key="name" :value="name">?{{ name }}</option>
-                    </select>
-                  </div>
-                </FormField>
-                <FormField label="Skip geometry">
-                  <select v-model="form.skipGeometry" class="control control-mono" data-testid="ogc-collection-skip">
-                    <option value="">—</option>
-                    <option v-for="name in withCurrent(variables, form.skipGeometry)" :key="name" :value="name">?{{ name }}</option>
-                  </select>
-                </FormField>
-              </div>
+                <template v-else>
+                  <dt>Columns</dt>
+                  <dd class="mono">{{ selectedSignature.outputs.map((name) => `?${name}`).join(' ') || '—' }}</dd>
+                </template>
+              </dl>
             </section>
 
-            <section class="editor-group">
+            <section v-if="(selectedSlot === 'collections' || selectedSlot === 'collection') && liveCollections.length" class="editor-group">
+              <SectionLabel as="h4" :count="liveCollections.length">Collections</SectionLabel>
+              <table class="live-table" data-testid="ogc-live-collections">
+                <thead>
+                  <tr><th>Id</th><th>Title</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="collection in liveCollections" :key="collection.id">
+                    <td class="mono">{{ collection.id }}</td>
+                    <td>{{ collection.title }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+
+            <section v-if="selectedSlot === 'queryables' && liveQueryables.length" class="editor-group">
+              <SectionLabel as="h4" :count="liveQueryables.length">Queryables</SectionLabel>
+              <table class="live-table" data-testid="ogc-live-queryables">
+                <thead>
+                  <tr><th>Collection</th><th>Name</th><th>Type</th><th>Title</th><th class="numeric">Values</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in liveQueryables" :key="`${row.collection} ${row.name}`">
+                    <td class="mono">{{ row.collection }}</td>
+                    <td class="mono">{{ row.name }}</td>
+                    <td>{{ row.type }}</td>
+                    <td>{{ row.title }}</td>
+                    <td class="numeric">{{ row.values ?? '—' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+
+            <section v-if="selectedSlot === 'items'" class="editor-group">
               <div class="group-head">
-                <SectionLabel as="h4" :count="form.queryables.length">Queryables</SectionLabel>
-                <a
-                  class="help-link"
-                  :href="QUERYABLES_DOC"
-                  target="_blank"
-                  rel="noopener"
-                  title="OGC API Features: queryables"
-                  aria-label="OGC API Features: queryables"
-                ><CircleHelp :size="13" /></a>
-                <button type="button" class="btn-compact add-button" data-testid="ogc-queryable-add" @click="addQueryable">
-                  <Plus :size="13" />
-                  Add
-                </button>
-              </div>
-              <div v-if="form.queryables.length" class="rows rows--queryables">
-                <span class="row-head">Name</span>
-                <span class="row-head">Variable</span>
-                <span class="row-head">Type</span>
-                <span class="row-head">Title</span>
-                <span />
-                <template v-for="(row, index) in form.queryables" :key="index">
-                  <input v-model="row.name" class="control control-mono" aria-label="Name" :data-testid="`ogc-queryable-name-${index}`" spellcheck="false">
-                  <select v-model="row.variable" class="control control-mono" aria-label="Variable" :data-testid="`ogc-queryable-var-${index}`">
-                    <option value="">—</option>
-                    <option v-for="name in withCurrent(variables, row.variable)" :key="name" :value="name">?{{ name }}</option>
-                  </select>
-                  <select v-model="row.type" class="control" aria-label="Type" :data-testid="`ogc-queryable-type-${index}`">
-                    <option v-for="type in OGC_QUERYABLE_TYPES" :key="type" :value="type">{{ type }}</option>
-                  </select>
-                  <input v-model="row.title" class="control" aria-label="Title" :data-testid="`ogc-queryable-title-${index}`">
-                  <button type="button" class="icon-control icon-control--sm" :title="`Remove ${row.name || 'queryable'}`" @click="form.queryables.splice(index, 1)">
-                    <X />
-                  </button>
-                </template>
-              </div>
-              <FormField label="Values query" as="div">
-                <template #actions>
-                  <InfoHint label="Values query">A SELECT returning ?property ?value ?count, for each queryable's values.</InfoHint>
-                </template>
-                <SearchSelect
-                  :model-value="form.valuesQuery || null"
-                  :options="queryOptions"
-                  placeholder="None"
-                  empty-label="None"
-                  test-id="ogc-collection-values-query"
-                  aria-label="Values query"
-                  @update:model-value="(value) => { if (form) form.valuesQuery = value; }"
-                />
-              </FormField>
-            </section>
-
-            <section class="editor-group">
-              <div class="group-head">
-                <SectionLabel as="h4" :count="form.context.length">JSON-LD terms</SectionLabel>
-                <InfoHint label="JSON-LD terms">Each term maps a feature property to an IRI in the response's @context.</InfoHint>
+                <SectionLabel as="h4" :count="config.jsonLdContext.length">JSON-LD terms</SectionLabel>
                 <button type="button" class="btn-compact add-button" data-testid="ogc-term-add" @click="addTerm">
                   <Plus :size="13" />
                   Add
                 </button>
               </div>
-              <div v-if="form.context.length" class="rows rows--terms">
+              <div v-if="config.jsonLdContext.length" class="rows rows--terms">
                 <span class="row-head">Property</span>
                 <span class="row-head">IRI</span>
                 <span class="row-head">Kind</span>
                 <span class="row-head" />
                 <span />
-                <template v-for="(row, index) in form.context" :key="index">
+                <template v-for="(row, index) in config.jsonLdContext" :key="index">
                   <select v-model="row.property" class="control control-mono" aria-label="Property" :data-testid="`ogc-term-property-${index}`">
                     <option value="">—</option>
-                    <option v-for="column in withCurrent(properties, row.property)" :key="column" :value="column">{{ column }}</option>
+                    <option v-for="column in withCurrent(itemProperties, row.property)" :key="column" :value="column">{{ column }}</option>
                   </select>
                   <input v-model="row.iri" class="control control-mono" aria-label="IRI" spellcheck="false" :data-testid="`ogc-term-iri-${index}`">
                   <select v-model="row.kind" class="control" aria-label="Kind" :data-testid="`ogc-term-kind-${index}`">
@@ -438,14 +307,14 @@
                     :data-testid="`ogc-term-language-${index}`"
                   >
                   <span v-else />
-                  <button type="button" class="icon-control icon-control--sm" :title="`Remove ${row.property || 'term'}`" @click="form.context.splice(index, 1)">
+                  <button type="button" class="icon-control icon-control--sm" :title="`Remove ${row.property || 'term'}`" @click="config.jsonLdContext.splice(index, 1)">
                     <X />
                   </button>
                 </template>
               </div>
             </section>
           </div>
-          <EmptyState v-else title="No collection selected" size="sm" />
+          <EmptyState v-else title="No query selected" size="sm" />
         </template>
 
         <template #details>
@@ -469,27 +338,25 @@
 
 <script setup lang="ts">
 /**
- * One OGC service: its slug and URL, its collections, and its versions.
+ * One OGC service: its path and URL, its backend, its five queries, and its
+ * versions. See `docs/proposals/ogc-services.md`.
  *
  * The lifecycle is the tuple set's: scratch, draft, save, immutable versions.
- * The stable entity carries the name, description and slug; a version carries
- * the collections, and Save writes a new one with all of them. The server
- * checks each collection against the query it names, and its 400 is shown
- * under the table and above the editor.
- *
- * The collection editor works on a flat form (`lib/ogcServiceForm.ts`) and
- * writes each change back into the list, so the list is what drafts and saves.
+ * The stable entity carries the name, description and path; a version pins
+ * one version of each query, and Save writes a new one. The left side lists
+ * the five query slots with the roles their reserved names give; selecting
+ * one opens its settings on the right. The server checks each query against
+ * the rules of its slot, and its 400 is shown under the list.
  */
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
-import { Check, CircleHelp, Map as MapIcon, Plus, Trash2, TriangleAlert, X } from '@lucide/vue';
+import { CircleHelp, Info, Map as MapIcon, Plus, TriangleAlert, X } from '@lucide/vue';
 // @ts-ignore - Nuxt auto-import
 import { useRuntimeConfig } from '#imports';
 import SaveBar from './shared/SaveBar.vue';
 import FormField from './shared/FormField.vue';
 import SectionLabel from './shared/SectionLabel.vue';
 import InlineNote from './shared/InlineNote.vue';
-import InfoHint from './shared/InfoHint.vue';
 import EmptyState from './shared/EmptyState.vue';
 import CopyButton from './shared/CopyButton.vue';
 import SearchSelect, { type SearchSelectOption } from './shared/SearchSelect.vue';
@@ -498,40 +365,34 @@ import InspectorPanel, { type InspectorTab } from './shared/InspectorPanel.vue';
 import EntityDetailsPanel from './shared/EntityDetailsPanel.vue';
 import { useOgcServicesStore } from '@/composables/useOgcServicesStore';
 import { usePanelResize } from '@/composables/usePanelResize';
-import {
-  useApiClient,
-  type OgcServiceCollection,
-  type OgcServiceVersion,
-} from '@/composables/useApiClient';
+import { useApiClient, type OgcServiceVersion } from '@/composables/useApiClient';
 import { useActiveLibrary } from '@/composables/useActiveLibrary';
 import { useScratchRecord } from '@/composables/useScratchRecord';
 import { useEntityDraft } from '@/composables/useEntityDraft';
 import { useCallableDrafts } from '@/composables/useCallableDrafts';
 import { sectionPath } from '@/lib/sectionRoutes';
 import {
-  OGC_QUERYABLE_TYPES,
-  OGC_SERVICE_SLUG_PATTERN,
-  collectionFromForm,
-  firstMissing,
-  formFromCollection,
-  freshCollectionId,
-  hasContext,
-  missingFields,
+  OGC_SLOTS,
+  SLOT_FIELD,
+  SLOT_LABEL,
+  SLOT_ROUTE,
+  configFromVersion,
+  emptyServiceConfig,
+  emptySlots,
   ogcMapUrl,
   ogcServiceUrl,
-  propertyColumns,
-  queryableCount,
-  suggestMapping,
-  valuesVariables,
-  versionLabel,
-  type CollectionForm,
+  propertiesOf,
+  queryablesOf,
+  roleChips,
+  validServicePath,
+  versionBody,
+  type OgcSlot,
   type QuerySignature,
-  type RequiredField,
+  type RoleChip,
+  type ServiceConfig,
 } from '@/lib/ogcServiceForm';
 
-const COLLECTIONS_DOC = 'https://docs.ogc.org/is/17-069r4/17-069r4.html#_collections_';
-const QUERYABLES_DOC = 'https://docs.ogc.org/is/19-079r2/19-079r2.html#queryables';
-const BBOX_LABELS = ['min lon', 'min lat', 'max lon', 'max lat'] as const;
+const FEATURES_DOC = 'https://docs.ogc.org/is/17-069r4/17-069r4.html';
 
 const props = defineProps<{
   ogcServiceId?: string | null;
@@ -547,13 +408,13 @@ const store = useOgcServicesStore();
 const apiClient = useApiClient();
 const draftsStore = useCallableDrafts();
 const { activeLibraryId } = useActiveLibrary();
-const config = useRuntimeConfig();
+const appConfig = useRuntimeConfig();
 
 const serviceId = ref<string | null>(props.ogcServiceId ?? null);
 const serviceName = ref('');
 const description = ref('');
-const slug = ref('');
-const collections = ref<OgcServiceCollection[]>([]);
+const path = ref('');
+const config = ref<ServiceConfig>(emptyServiceConfig());
 const problems = ref<string[]>([]);
 const versions = ref<OgcServiceVersion[]>([]);
 const currentVersionId = ref<string | null>(null);
@@ -563,21 +424,19 @@ const serviceCreatedAt = ref<string | null>(null);
 const isSaving = ref(false);
 const isDeleting = ref(false);
 const saveError = ref<string | null>(null);
-/** The collection open in the editor, by position, and the form it is edited through. */
-const selectedIndex = ref<number | null>(null);
-const form = ref<CollectionForm | null>(null);
+const selectedSlot = ref<OgcSlot | null>(null);
 
-/** What is saved: the entity's fields and the current version's collections. */
-const saved = reactive({ name: '', description: '', slug: '', collections: [] as OgcServiceCollection[] });
+/** What is saved: the entity's fields and the current version's settings. */
+const saved = reactive({ name: '', description: '', path: '', config: emptyServiceConfig() });
 
 interface OgcServiceBody {
   name?: string;
   description?: string;
-  slug?: string;
-  collections?: OgcServiceCollection[];
+  path?: string;
+  config?: ServiceConfig;
 }
 
-/** JSON with sorted keys, so two collections that differ only in key order compare equal. */
+/** JSON with sorted keys, so two values that differ only in key order compare equal. */
 function canonical(value: unknown): string {
   return JSON.stringify(value, (_key, entry) => (
     entry && typeof entry === 'object' && !Array.isArray(entry)
@@ -590,33 +449,33 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-const slugValid = computed(() => OGC_SERVICE_SLUG_PATTERN.test(slug.value));
-const apiBaseUrl = computed(() => String(config.public.apiBaseUrl ?? ''));
-const serviceUrl = computed(() => ogcServiceUrl(apiBaseUrl.value, slug.value || '{slug}'));
+const pathValid = computed(() => validServicePath(path.value));
+const apiBaseUrl = computed(() => String(appConfig.public.apiBaseUrl ?? ''));
+const serviceUrl = computed(() => ogcServiceUrl(apiBaseUrl.value, path.value || '{path}'));
 const mapUrl = computed(() => {
-  if (!slugValid.value || !serviceId.value || isScratch.value) return null;
+  if (!pathValid.value || !serviceId.value || isScratch.value) return null;
   return ogcMapUrl({
     apiBaseUrl: apiBaseUrl.value,
-    appBase: (config.app as { baseURL?: string } | undefined)?.baseURL,
+    appBase: (appConfig.app as { baseURL?: string } | undefined)?.baseURL,
     origin: typeof window === 'undefined' ? '' : window.location.origin,
-  }, slug.value);
+  }, path.value);
 });
 
 const { isScratch } = useScratchRecord({
   scratchId: () => props.scratchId ?? null,
   missingMessage: 'That scratch OGC service is not in this browser',
-  track: [serviceName, description, slug, collections],
+  track: [serviceName, description, path, config],
   hydrate: (record) => {
     const body = (record.body ?? {}) as OgcServiceBody;
     serviceName.value = record.name;
     description.value = body.description ?? '';
-    slug.value = body.slug ?? '';
-    collections.value = clone(body.collections ?? []);
-    selectedIndex.value = null;
+    path.value = body.path ?? '';
+    config.value = clone(body.config ?? emptyServiceConfig());
+    selectedSlot.value = null;
   },
   collect: (record) => ({
     name: serviceName.value || record.name,
-    body: { description: description.value, slug: slug.value, collections: clone(collections.value) },
+    body: { description: description.value, path: path.value, config: clone(config.value) },
   }),
 });
 
@@ -642,7 +501,7 @@ const {
 
 const activeTab = ref('details');
 const inspectorTabs = computed<InspectorTab[]>(() => [
-  { id: 'collection', label: 'Collection', testid: 'ogc-collection-tab' },
+  { id: 'query', label: selectedSlot.value ? SLOT_LABEL[selectedSlot.value] : 'Query', testid: 'ogc-slot-tab' },
   { id: 'details', label: 'Details' },
 ]);
 
@@ -654,6 +513,12 @@ function promptForNameInDetails() {
   void nextTick(() => detailsPanelRef.value?.focusName());
 }
 
+function selectSlot(slot: OgcSlot) {
+  selectedSlot.value = slot;
+  activeTab.value = 'query';
+  rightPanelCollapsed.value = false;
+}
+
 const versionOptions = computed(() =>
   [...versions.value]
     .sort((a, b) => b.version - a.version)
@@ -661,7 +526,7 @@ const versionOptions = computed(() =>
       value: version.id,
       label: String(version.version),
       comment: version.comment ?? null,
-      summary: `${version.collections.length} ${version.collections.length === 1 ? 'collection' : 'collections'}`,
+      summary: OGC_SLOTS.map((slot) => versionNumberOf(version[SLOT_FIELD[slot]] ?? '')).filter(Boolean).join(' · '),
       dateModified: version.dateModified ?? version.dateCreated ?? null,
     })),
 );
@@ -681,22 +546,21 @@ const detailsProps = computed(() => ({
   canAnnotateVersions: !isScratch.value && !!serviceId.value,
   editCount: editCount.value,
   draftSavedAt: locallySavedAt.value,
-  draftSelected: editCount.value > 0 && canonical(collections.value) !== canonical(loadedCollections.value),
+  draftSelected: editCount.value > 0 && canonical(config.value) !== canonical(loadedConfig.value),
   createdAt: isScratch.value ? null : serviceCreatedAt.value,
   canDelete: !isScratch.value && !!serviceId.value,
   deleting: isDeleting.value,
 }));
 
-/** The collections of the version the editor was loaded from. */
-const loadedCollections = ref<OgcServiceCollection[]>([]);
+/** The settings of the version the screen was loaded from. */
+const loadedConfig = ref<ServiceConfig>(emptyServiceConfig());
 
 function selectVersion(versionId: string) {
   const version = versions.value.find((candidate) => candidate.id === versionId);
   if (!version) return;
-  collections.value = clone(version.collections);
-  selectedIndex.value = null;
+  config.value = configFromVersion(version);
   loadedVersionId.value = version.id;
-  loadedCollections.value = clone(version.collections);
+  loadedConfig.value = configFromVersion(version);
   toast.success(`Loaded v${version.version}`);
 }
 
@@ -705,7 +569,7 @@ function selectDraft() {
   if (!draft) return;
   applyEditorBody(draft);
   loadedVersionId.value = currentVersionId.value;
-  loadedCollections.value = clone(saved.collections);
+  loadedConfig.value = clone(saved.config);
 }
 
 async function setCurrentVersion(versionId: string) {
@@ -715,7 +579,7 @@ async function setCurrentVersion(versionId: string) {
     currentVersionId.value = versionId;
     problems.value = updated.problems;
     const version = versions.value.find((candidate) => candidate.id === versionId);
-    if (version) saved.collections = clone(version.collections);
+    if (version) saved.config = configFromVersion(version);
     toast.success(version ? `v${version.version} is now current` : 'Current version updated');
   } catch (error) {
     toast.error(error instanceof Error ? error.message : 'Failed to set the current version');
@@ -753,20 +617,14 @@ async function copyServiceId() {
 /* ------------------------------------------------------------ draft state */
 
 function editorBody(): OgcServiceBody {
-  return {
-    name: serviceName.value,
-    description: description.value,
-    slug: slug.value,
-    collections: collections.value,
-  };
+  return { name: serviceName.value, description: description.value, path: path.value, config: config.value };
 }
 
 function applyEditorBody(body: OgcServiceBody) {
   if (typeof body.name === 'string' && body.name) serviceName.value = body.name;
   if (typeof body.description === 'string') description.value = body.description;
-  if (typeof body.slug === 'string') slug.value = body.slug;
-  if (Array.isArray(body.collections)) collections.value = clone(body.collections);
-  selectedIndex.value = null;
+  if (typeof body.path === 'string') path.value = body.path;
+  if (body.config) config.value = clone(body.config);
 }
 
 const {
@@ -787,9 +645,9 @@ const {
   description: () => description.value,
   editorBody,
   applyBody: applyEditorBody,
-  savedBody: () => ({ ...saved, collections: saved.collections }),
+  savedBody: () => ({ ...saved }),
   sameBody: (editor, stored) => canonical(editor) === canonical(stored),
-  sources: [serviceName, description, slug, collections],
+  sources: [serviceName, description, path, config],
   resultKind: 'BINDINGS',
 });
 
@@ -801,204 +659,231 @@ function discardDraft() {
 const entityChanged = computed(() =>
   serviceName.value.trim() !== saved.name
   || description.value.trim() !== saved.description
-  || slug.value !== saved.slug,
+  || path.value !== saved.path,
 );
-const collectionsChanged = computed(() => canonical(collections.value) !== canonical(saved.collections));
+const configChanged = computed(() => canonical(config.value) !== canonical(saved.config));
 
 const canSave = computed(() => {
-  if (!serviceName.value.trim() || !slugValid.value) return false;
+  if (!serviceName.value.trim() || !pathValid.value) return false;
   if (isScratch.value || !serviceId.value) return true;
-  return entityChanged.value || collectionsChanged.value;
+  return entityChanged.value || configChanged.value;
 });
-
-/* ------------------------------------------------------------ collections */
-
-watch(selectedIndex, (index) => {
-  const collection = index === null ? undefined : collections.value[index];
-  form.value = collection ? formFromCollection(collection) : null;
-});
-
-/* Each edit in the form is written back into the list, which is what drafts and saves. */
-watch(form, (next) => {
-  const index = selectedIndex.value;
-  if (!next || index === null || !collections.value[index]) return;
-  const built = collectionFromForm(next);
-  if (canonical(built) === canonical(collections.value[index])) return;
-  collections.value = collections.value.map((entry, position) => (position === index ? built : entry));
-}, { deep: true });
-
-/* A list replaced from outside (a version, a draft, a discard) drops the selection it no longer has. */
-watch(() => collections.value.length, (length) => {
-  if (selectedIndex.value !== null && selectedIndex.value >= length) selectedIndex.value = null;
-});
-
-function editCollection(index: number) {
-  if (selectedIndex.value === index && form.value) {
-    activeTab.value = 'collection';
-    rightPanelCollapsed.value = false;
-    return;
-  }
-  selectedIndex.value = index;
-  activeTab.value = 'collection';
-  rightPanelCollapsed.value = false;
-}
-
-function addCollection() {
-  const collectionId = freshCollectionId(collections.value.map((entry) => entry.collectionId));
-  collections.value = [
-    ...collections.value,
-    { query: '', collectionId, title: '', mode: 'values', feature: { var: '', base: '' } } as OgcServiceCollection,
-  ];
-  editCollection(collections.value.length - 1);
-}
-
-function removeCollection(index: number) {
-  if (selectedIndex.value === index) selectedIndex.value = null;
-  else if (selectedIndex.value !== null && selectedIndex.value > index) selectedIndex.value -= 1;
-  collections.value = collections.value.filter((_, position) => position !== index);
-}
-
-/** Set by a Save that found an empty required field; the editor then marks them. */
-const showMissing = ref(false);
-const missingInForm = computed(() => (form.value ? missingFields(collectionFromForm(form.value)) : []));
-
-function invalid(field: RequiredField) {
-  return { 'control-invalid': showMissing.value && missingInForm.value.includes(field) };
-}
-
-function addQueryable() {
-  form.value?.queryables.push({ name: '', variable: '', type: 'string', title: '', description: '' });
-}
-
-function addTerm() {
-  form.value?.context.push({ property: '', iri: '', kind: 'literal', datatype: '', language: '' });
-}
 
 /* --------------------------------------------------------------- queries */
 
-interface LibraryQuery { id: string; name: string; currentVersion?: string | null }
-interface LoadedQueryVersion { id: string; version: number; queryString: string }
+interface ListedQuery { id: string; name: string; library: string; currentVersion: string | null; currentVersionNumber: number | null }
+interface LoadedQueryVersion { id: string; version: number; queryString: string; queryId: string }
 
-const libraryQueries = ref<LibraryQuery[]>([]);
-const queryVersions = reactive<Record<string, LoadedQueryVersion[]>>({});
+const queries = ref<ListedQuery[]>([]);
+const libraryNames = ref<Record<string, string>>({});
+const backends = ref<Array<{ id: string; name: string }>>([]);
+const versionsByQuery = reactive<Record<string, LoadedQueryVersion[]>>({});
+/** Each loaded query version, by its id. */
+const versionById = computed(() => {
+  const byId = new Map<string, LoadedQueryVersion>();
+  for (const list of Object.values(versionsByQuery)) for (const version of list) byId.set(version.id, version);
+  return byId;
+});
 const signatures = reactive<Record<string, QuerySignature>>({});
 const signatureError = ref<string | null>(null);
 
 const queryOptions = computed<SearchSelectOption[]>(() =>
-  [...libraryQueries.value]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((query) => ({ value: query.id, label: query.name })),
+  [...queries.value]
+    .sort((a, b) => (libraryNames.value[a.library] ?? '').localeCompare(libraryNames.value[b.library] ?? '') || a.name.localeCompare(b.name))
+    .map((query) => ({ value: query.id, label: `${query.name} · ${libraryNames.value[query.library] ?? 'Library'}` })),
 );
 
-function queryName(id: string): string {
-  return libraryQueries.value.find((query) => query.id === id)?.name ?? id;
-}
-
-function queryLink(collection: OgcServiceCollection) {
-  const path = sectionPath({ section: 'queries', id: collection.query });
-  const number = collection.queryVersion ? versionNumbers.value.get(collection.queryVersion) : undefined;
-  return number === undefined ? path : { path, query: { version: String(number) } };
-}
-
-const versionNumbers = computed(() => {
-  const numbers = new Map<string, number>();
-  for (const list of Object.values(queryVersions)) for (const version of list) numbers.set(version.id, version.version);
-  return numbers;
+const backendOptions = computed(() => {
+  const list = [...backends.value].sort((a, b) => a.name.localeCompare(b.name));
+  const current = config.value.backend;
+  return current && !list.some((backend) => backend.id === current) ? [...list, { id: current, name: current }] : list;
 });
 
-const formQueryVersions = computed(() =>
-  [...(form.value?.query ? queryVersions[form.value.query] ?? [] : [])].sort((a, b) => b.version - a.version),
-);
+function versionNumberOf(versionId: string): string {
+  const version = versionById.value.get(versionId);
+  return version ? `v${version.version}` : '';
+}
 
-async function loadLibraryQueries() {
-  const library = serviceLibraryId.value || activeLibraryId.value;
-  if (!library) return;
+/** The query and version a slot pins, once its versions are loaded. */
+function pinnedOf(slot: OgcSlot): { queryId: string; queryName: string; version: number } | null {
+  const versionId = config.value[SLOT_FIELD[slot]];
+  if (!versionId) return null;
+  const version = versionById.value.get(versionId);
+  if (!version) return null;
+  const query = queries.value.find((candidate) => candidate.id === version.queryId);
+  return { queryId: version.queryId, queryName: query?.name ?? version.queryId, version: version.version };
+}
+
+/** The query's current version, when it is newer than the one the slot pins. */
+function newerOf(slot: OgcSlot): { id: string; version: number } | null {
+  const pinned = pinnedOf(slot);
+  if (!pinned) return null;
+  const query = queries.value.find((candidate) => candidate.id === pinned.queryId);
+  if (!query?.currentVersion || query.currentVersionNumber === null || query.currentVersionNumber <= pinned.version) return null;
+  return { id: query.currentVersion, version: query.currentVersionNumber };
+}
+
+function useNewer(slot: OgcSlot) {
+  const newer = newerOf(slot);
+  if (newer) config.value[SLOT_FIELD[slot]] = newer.id;
+}
+
+function chipsOf(slot: OgcSlot): RoleChip[] {
+  const signature = signatures[config.value[SLOT_FIELD[slot]]];
+  return signature ? roleChips(slot, signature) : [];
+}
+
+function queryLink(slot: OgcSlot) {
+  const pinned = pinnedOf(slot);
+  if (!pinned) return '';
+  return { path: sectionPath({ section: 'queries', id: pinned.queryId }), query: { version: String(pinned.version) } };
+}
+
+const selectedPin = computed(() => (selectedSlot.value ? pinnedOf(selectedSlot.value) : null));
+const selectedVersions = computed(() =>
+  [...(selectedPin.value ? versionsByQuery[selectedPin.value.queryId] ?? [] : [])].sort((a, b) => b.version - a.version),
+);
+const selectedSignature = computed(() => (selectedSlot.value ? signatures[config.value[SLOT_FIELD[selectedSlot.value]]] ?? null : null));
+const itemProperties = computed(() => {
+  const items = signatures[config.value.itemsQuery];
+  const item = signatures[config.value.itemQuery];
+  return [...new Set([...(items ? propertiesOf(items) : []), ...(item ? propertiesOf(item) : [])])];
+});
+
+/** Pick a query for a slot: its current version, or none for an empty choice. */
+async function chooseQuery(slot: OgcSlot, queryId: string | null) {
+  if (!queryId) {
+    config.value[SLOT_FIELD[slot]] = '';
+    return;
+  }
+  await ensureQueryVersions(queryId);
+  const query = queries.value.find((candidate) => candidate.id === queryId);
+  const list = versionsByQuery[queryId] ?? [];
+  const version = list.find((candidate) => candidate.id === query?.currentVersion) ?? [...list].sort((a, b) => b.version - a.version)[0];
+  if (version) config.value[SLOT_FIELD[slot]] = version.id;
+  selectSlot(slot);
+}
+
+async function loadChoices() {
   try {
-    libraryQueries.value = (await apiClient.listQueries({ library })).map((query) => ({
+    const [listedQueries, libraries, listedBackends] = await Promise.all([
+      apiClient.listQueries(),
+      apiClient.listLibraries(),
+      apiClient.listBackends(),
+    ]);
+    queries.value = listedQueries.map((query) => ({
       id: query.id,
       name: query.name,
+      library: query.isPartOf.find((id) => libraries.some((library) => library.id === id)) ?? '',
       currentVersion: query.currentVersion ?? null,
+      currentVersionNumber: (query as { currentVersionNumber?: number | null }).currentVersionNumber ?? null,
     }));
+    libraryNames.value = Object.fromEntries(libraries.map((library) => [library.id, library.name]));
+    backends.value = listedBackends.map((backend) => ({ id: backend.id, name: backend.name }));
   } catch (error) {
-    console.error('[OgcServiceWorkArea] Could not list the library queries', error);
+    console.error('[OgcServiceWorkArea] Could not list the queries and backends', error);
   }
 }
 
 async function ensureQueryVersions(queryId: string) {
-  if (!queryId || queryVersions[queryId]) return;
+  if (!queryId || versionsByQuery[queryId]) return;
   try {
     const list = await apiClient.listQueryVersions(queryId);
-    queryVersions[queryId] = list.map((version) => ({ id: version.id, version: version.version, queryString: version.queryString }));
+    versionsByQuery[queryId] = list.map((version) => ({ id: version.id, version: version.version, queryString: version.queryString, queryId }));
   } catch (error) {
-    queryVersions[queryId] = [];
+    versionsByQuery[queryId] = [];
     console.error('[OgcServiceWorkArea] Could not list the versions of', queryId, error);
   }
 }
 
-watch(collections, (list) => {
-  for (const collection of list) void ensureQueryVersions(collection.query);
-}, { deep: true });
-
-/** The version whose columns and parameters the selects offer: the pinned one, else the query's current one. */
-const signatureVersion = computed<LoadedQueryVersion | null>(() => {
-  const current = form.value;
-  if (!current?.query) return null;
-  const list = queryVersions[current.query] ?? [];
-  if (current.queryVersion) return list.find((version) => version.id === current.queryVersion) ?? null;
-  const pointer = libraryQueries.value.find((query) => query.id === current.query)?.currentVersion;
-  return list.find((version) => version.id === pointer)
-    ?? [...list].sort((a, b) => b.version - a.version)[0]
-    ?? null;
-});
-
-const signature = computed<QuerySignature | null>(() =>
-  signatureVersion.value ? signatures[signatureVersion.value.id] ?? null : null,
-);
-
-/** Set when a query is picked, so its signature fills the empty fields once it arrives. */
-let suggestOnSignature = false;
-
-watch(signatureVersion, async (version) => {
-  signatureError.value = null;
-  if (!version) return;
-  if (!signatures[version.id]) {
-    try {
-      const [inputs, outputs] = await Promise.all([
-        apiClient.detectInputs(version.queryString),
-        apiClient.detectOutputs(version.queryString),
-      ]);
-      signatures[version.id] = {
-        outputs,
-        valuesInputs: inputs.valuesInputs,
-        limitParameters: inputs.limitParameters,
-        offsetParameters: inputs.offsetParameters,
-      };
-    } catch (error) {
-      signatureError.value = error instanceof Error ? error.message : 'Could not read the query';
-      return;
-    }
+/** A pinned version's query: from the listing's current versions, else by reading the version. */
+async function ensurePinnedVersion(versionId: string) {
+  if (!versionId || versionById.value.has(versionId)) return;
+  const owner = queries.value.find((query) => query.currentVersion === versionId);
+  if (owner) {
+    await ensureQueryVersions(owner.id);
+    if (versionById.value.has(versionId)) return;
   }
-  if (suggestOnSignature && form.value && signatureVersion.value?.id === version.id) {
-    suggestOnSignature = false;
-    form.value = suggestMapping(form.value, signatures[version.id]!);
+  for (const query of queries.value) {
+    await ensureQueryVersions(query.id);
+    if (versionById.value.has(versionId)) return;
   }
-}, { immediate: true });
-
-function chooseQuery(queryId: string) {
-  if (!form.value || form.value.query === queryId) return;
-  form.value.query = queryId;
-  form.value.queryVersion = '';
-  suggestOnSignature = true;
-  void ensureQueryVersions(queryId);
 }
 
-const outputs = computed(() => signature.value?.outputs ?? []);
-const variables = computed(() => valuesVariables(signature.value));
-const properties = computed(() => (form.value ? propertyColumns(form.value, signature.value) : []));
+async function ensureSignature(versionId: string) {
+  const version = versionById.value.get(versionId);
+  if (!version || signatures[versionId]) return;
+  try {
+    const [inputs, outputs] = await Promise.all([
+      apiClient.detectInputs(version.queryString),
+      apiClient.detectOutputs(version.queryString),
+    ]);
+    signatures[versionId] = {
+      outputs,
+      valuesInputs: inputs.valuesInputs,
+      limitParameters: inputs.limitParameters,
+      offsetParameters: inputs.offsetParameters,
+    };
+  } catch (error) {
+    signatureError.value = error instanceof Error ? error.message : 'Could not read the query';
+  }
+}
+
+watch([() => OGC_SLOTS.map((slot) => config.value[SLOT_FIELD[slot]]), queries], async ([pinned]) => {
+  signatureError.value = null;
+  for (const versionId of pinned) {
+    if (!versionId) continue;
+    await ensurePinnedVersion(versionId);
+    await ensureSignature(versionId);
+  }
+}, { immediate: true });
 
 /** The choices, with the stored value kept even when the query no longer has it. */
 function withCurrent(options: readonly string[], current: string): string[] {
   return current && !options.includes(current) ? [...options, current] : [...options];
+}
+
+function addTerm() {
+  config.value.jsonLdContext.push({ property: '', iri: '', kind: 'literal', datatype: '', language: '' });
+}
+
+/* ------------------------------------------------------- the live service */
+
+interface LiveQueryable { collection: string; name: string; type: string; title: string; values: number | null }
+
+const liveCollections = ref<Array<{ id: string; title: string }>>([]);
+const liveQueryables = ref<LiveQueryable[]>([]);
+
+/** The collections and queryables the saved service serves now, for the viewer. */
+async function loadLive() {
+  liveCollections.value = [];
+  liveQueryables.value = [];
+  if (!serviceId.value || isScratch.value || !saved.path || apiBaseUrl.value === 'browser') return;
+  const root = ogcServiceUrl(apiBaseUrl.value, saved.path);
+  try {
+    const response = await fetch(`${root}/collections`, { headers: { accept: 'application/json' } });
+    if (!response.ok) return;
+    const body = (await response.json()) as { collections?: Array<{ id: string; title?: string }> };
+    liveCollections.value = (body.collections ?? []).map((collection) => ({ id: collection.id, title: collection.title ?? collection.id }));
+    const rows: LiveQueryable[] = [];
+    for (const collection of liveCollections.value) {
+      const answer = await fetch(`${root}/collections/${encodeURIComponent(collection.id)}/queryables`, { headers: { accept: 'application/schema+json' } });
+      if (!answer.ok) continue;
+      const schema = (await answer.json()) as { properties?: Record<string, { type?: string; format?: string; title?: string; enum?: unknown[] }> };
+      for (const [name, property] of Object.entries(schema.properties ?? {})) {
+        rows.push({
+          collection: collection.id,
+          name,
+          type: property.format === 'uri' ? 'uri' : property.format ?? property.type ?? '',
+          title: property.title ?? '',
+          values: property.enum ? property.enum.length : null,
+        });
+      }
+    }
+    liveQueryables.value = rows;
+  } catch (error) {
+    console.error('[OgcServiceWorkArea] Could not read the service', error);
+  }
 }
 
 /* -------------------------------------------------------------- lifecycle */
@@ -1010,14 +895,14 @@ async function save() {
     toast.error('Choose a library first.');
     return;
   }
-  const missing = firstMissing(collections.value);
-  if (missing) {
-    saveError.value = missing.message;
-    showMissing.value = true;
-    editCollection(missing.index);
-    return;
+  const writeVersion = configChanged.value || (isScratch.value && emptySlots(config.value).length === 0);
+  if (configChanged.value) {
+    const empty = emptySlots(config.value);
+    if (empty.length || !config.value.backend) {
+      saveError.value = `Choose ${[...empty.map((label) => `the ${label.toLowerCase()} query`), ...(config.value.backend ? [] : ['a backend'])].join(', ')}.`;
+      return;
+    }
   }
-  showMissing.value = false;
   isSaving.value = true;
   saveError.value = null;
   const wasScratch = isScratch.value;
@@ -1026,7 +911,7 @@ async function save() {
       const created = await store.createOgcService({
         name: serviceName.value.trim(),
         description: description.value.trim() || null,
-        slug: slug.value,
+        path: path.value,
         isPartOf: [libraryId],
       });
       serviceId.value = created.id;
@@ -1035,20 +920,20 @@ async function save() {
       await store.updateOgcService(serviceId.value, {
         name: serviceName.value.trim(),
         description: description.value.trim() || null,
-        slug: slug.value,
+        path: path.value,
       });
     }
     saved.name = serviceName.value.trim();
     saved.description = description.value.trim();
-    saved.slug = slug.value;
+    saved.path = path.value;
 
     let version: OgcServiceVersion | null = null;
-    if (collectionsChanged.value || (wasScratch && collections.value.length > 0)) {
-      version = await store.createVersion(serviceId.value!, { collections: clone(collections.value) });
+    if (writeVersion) {
+      version = await store.createVersion(serviceId.value!, versionBody(config.value));
       currentVersionId.value = version.id;
       loadedVersionId.value = version.id;
-      saved.collections = clone(collections.value);
-      loadedCollections.value = clone(collections.value);
+      saved.config = clone(config.value);
+      loadedConfig.value = clone(config.value);
     }
 
     const id = serviceId.value!;
@@ -1058,6 +943,7 @@ async function save() {
     cancelDraftSave();
     removeDraft();
     toast.success(version ? `Saved v${version.version}` : 'Saved');
+    void loadLive();
 
     if (wasScratch) {
       if (props.scratchId) draftsStore.remove(props.scratchId);
@@ -1092,15 +978,17 @@ function clearRecord() {
   serviceLibraryId.value = null;
   serviceCreatedAt.value = null;
   loadedVersionId.value = null;
-  loadedCollections.value = [];
+  loadedConfig.value = emptyServiceConfig();
   problems.value = [];
   versions.value = [];
   currentVersionId.value = null;
   saved.name = '';
   saved.description = '';
-  saved.slug = '';
-  saved.collections = [];
-  selectedIndex.value = null;
+  saved.path = '';
+  saved.config = emptyServiceConfig();
+  selectedSlot.value = null;
+  liveCollections.value = [];
+  liveQueryables.value = [];
 }
 
 async function load(id: string) {
@@ -1118,7 +1006,7 @@ async function load(id: string) {
 
     serviceName.value = service.name;
     description.value = service.description ?? '';
-    slug.value = service.slug;
+    path.value = service.path;
     problems.value = service.problems;
     currentVersionId.value = service.currentVersion ?? null;
     serviceCreatedAt.value = service.dateCreated ?? null;
@@ -1128,23 +1016,23 @@ async function load(id: string) {
     const current = serviceVersions.find((version) => version.id === service.currentVersion) ?? serviceVersions.at(-1);
     saved.name = service.name;
     saved.description = service.description ?? '';
-    saved.slug = service.slug;
-    saved.collections = clone(current?.collections ?? []);
+    saved.path = service.path;
+    saved.config = configFromVersion(current);
     loadedVersionId.value = current?.id ?? null;
-    loadedCollections.value = clone(saved.collections);
+    loadedConfig.value = clone(saved.config);
 
     const draft = openDraft.value?.body as OgcServiceBody | undefined;
-    collections.value = clone(draft?.collections ?? saved.collections);
+    config.value = clone(draft?.config ?? saved.config);
     if (draft) applyEditorBody(draft);
-    selectedIndex.value = null;
-    void loadLibraryQueries();
+    selectedSlot.value = null;
+    void loadLive();
   } catch (error) {
     if (sequence === loadSequence) {
       clearRecord();
       serviceName.value = '';
       description.value = '';
-      slug.value = '';
-      collections.value = [];
+      path.value = '';
+      config.value = emptyServiceConfig();
     }
     toast.error(error instanceof Error ? error.message : 'Failed to load the OGC service');
   } finally {
@@ -1154,8 +1042,8 @@ async function load(id: string) {
 }
 
 onMounted(() => {
+  void loadChoices();
   if (props.ogcServiceId) void load(props.ogcServiceId);
-  else void loadLibraryQueries();
 });
 
 watch(
@@ -1172,10 +1060,6 @@ watch(
     clearRecord();
   },
 );
-
-watch(activeLibraryId, () => {
-  if (!serviceLibraryId.value) void loadLibraryQueries();
-});
 </script>
 
 <style scoped>
@@ -1293,7 +1177,7 @@ watch(activeLibraryId, () => {
   gap: var(--space-4);
 }
 
-.slug-input {
+.path-input {
   width: var(--grid-6);
 }
 
@@ -1391,69 +1275,6 @@ a.url-text:hover {
   color: var(--warning);
 }
 
-.table-scroll {
-  overflow-x: auto;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-}
-
-.collections-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-body);
-}
-
-.collections-table th,
-.collections-table td {
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
-  text-align: left;
-  vertical-align: middle;
-}
-
-.collections-table th,
-.collections-table .mono,
-.collections-table .version-cell,
-.collections-table .numeric,
-.collections-table .actions-cell {
-  white-space: nowrap;
-}
-
-.collections-table th {
-  background: var(--surface-subtle);
-  color: var(--ink-muted);
-  font-weight: var(--weight-medium);
-}
-
-.collections-table tbody tr {
-  cursor: pointer;
-}
-
-.collections-table tbody tr:hover {
-  background: var(--surface-subtle);
-}
-
-.collections-table tbody tr.selected {
-  background: var(--action-surface, var(--surface-subtle));
-}
-
-.collections-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.collections-table .numeric {
-  text-align: right;
-}
-
-.collections-table .mono {
-  font-family: var(--font-mono);
-}
-
-.collections-table .actions-cell {
-  width: 1%;
-  text-align: right;
-}
-
 .cell-muted {
   color: var(--ink-muted);
 }
@@ -1465,20 +1286,6 @@ a.url-text:hover {
 
 .query-link:hover {
   text-decoration: underline;
-}
-
-.collections-table tbody tr:focus-visible {
-  outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 .editor {
@@ -1508,30 +1315,10 @@ a.url-text:hover {
   flex: 0 1 var(--grid-3);
 }
 
-.field-row > .field-wide {
-  flex: 2 1 var(--grid-6);
-}
-
-.quad {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-.pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
 .rows {
   display: grid;
   align-items: center;
   gap: var(--space-3);
-}
-
-.rows--queryables {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--grid-3) minmax(0, 1fr) var(--control-h-sm);
 }
 
 .rows--terms {
@@ -1542,5 +1329,138 @@ a.url-text:hover {
   color: var(--ink-muted);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+}
+.slots {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  font-size: var(--text-body);
+}
+
+.slot:last-child {
+  border-bottom: none;
+}
+
+.slot:hover {
+  background: var(--surface-subtle);
+}
+
+.slot.selected {
+  background: var(--action-surface, var(--surface-subtle));
+}
+
+.slot:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.slot-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.slot-label {
+  flex: 0 0 var(--grid-3);
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+.slot-picker {
+  flex: 1;
+  min-width: 0;
+}
+
+.version-pill {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+}
+
+.newer-icon {
+  display: inline-flex;
+  color: var(--action);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  line-height: 1.6;
+}
+
+.chip--missing {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--text-body);
+}
+
+.facts dt {
+  color: var(--ink-muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.live-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body);
+}
+
+.live-table th,
+.live-table td {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.live-table th {
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  font-weight: var(--weight-medium);
+}
+
+.live-table .numeric {
+  text-align: right;
 }
 </style>

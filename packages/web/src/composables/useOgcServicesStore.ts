@@ -2,13 +2,12 @@
  * The library's OGC services, and the versions under each.
  *
  * Shaped like `useTupleSetsStore`: a stable pointer carrying the name and the
- * slug, immutable versions carrying the collections. Versions are cached per
+ * path, immutable versions pinning the five queries. Versions are cached per
  * service, because a record page shows one service's history.
  */
 import { computed, reactive } from 'vue';
 import {
   useApiClient,
-  type OgcServiceCollection,
   type OgcServiceRecord,
   type OgcServiceVersion,
 } from './useApiClient.js';
@@ -90,7 +89,7 @@ export function useOgcServicesStore() {
 
   const createVersion = async (
     serviceId: string,
-    input: { collections: OgcServiceCollection[]; comment?: string | null },
+    input: Record<string, unknown>,
   ) => {
     const { data } = await apiClient.createOgcServiceVersion(serviceId, input);
     state.versionsByService[serviceId] = [...(state.versionsByService[serviceId] ?? []), data];

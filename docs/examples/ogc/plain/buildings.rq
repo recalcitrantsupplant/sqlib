@@ -1,23 +1,25 @@
 PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 PREFIX ex:  <https://example.org/ns#>
-SELECT ?feature ?geom ?name ?height WHERE {
-  VALUES ?feature { UNDEF }
+SELECT ?featureId ?feature ?geometry ?name ?height WHERE {
+  VALUES ?collectionId { UNDEF }
   VALUES (?minx ?miny ?maxx ?maxy) { (UNDEF UNDEF UNDEF UNDEF) }
-  VALUES (?start ?end) { (UNDEF UNDEF) }
+  VALUES (?datetimeStart ?datetimeEnd) { (UNDEF UNDEF) }
   VALUES ?name { UNDEF }
-  VALUES ?skip { UNDEF }
+  VALUES ?skipGeometry { UNDEF }
+  FILTER(!BOUND(?collectionId) || ?collectionId = "buildings")
   ?feature a ex:Building ;
            ex:name ?name ;
            ex:minLon ?x0 ; ex:minLat ?y0 ; ex:maxLon ?x1 ; ex:maxLat ?y1 .
+  BIND(STRAFTER(STR(?feature), "https://example.org/building/") AS ?featureId)
   OPTIONAL {
-    ?feature geo:hasGeometry/geo:asWKT ?geom .
-    FILTER(!BOUND(?skip) || !?skip)
+    ?feature geo:hasGeometry/geo:asWKT ?geometry .
+    FILTER(!BOUND(?skipGeometry) || !?skipGeometry)
   }
   OPTIONAL { ?feature ex:height ?height }
   OPTIONAL { ?feature ex:surveyed ?when }
   FILTER(!BOUND(?minx) || (?x1 >= ?minx && ?x0 <= ?maxx && ?y1 >= ?miny && ?y0 <= ?maxy))
-  FILTER(!BOUND(?start) || (BOUND(?when) && ?when >= ?start))
-  FILTER(!BOUND(?end)   || (BOUND(?when) && ?when <= ?end))
+  FILTER(!BOUND(?datetimeStart) || (BOUND(?when) && ?when >= ?datetimeStart))
+  FILTER(!BOUND(?datetimeEnd) || (BOUND(?when) && ?when <= ?datetimeEnd))
 }
 ORDER BY ?feature
 LIMIT 0001

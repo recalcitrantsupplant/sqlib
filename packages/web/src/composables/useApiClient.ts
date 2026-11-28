@@ -355,15 +355,13 @@ export type PagedKind = 'query' | 'queryGroup' | 'ruleSet' | 'benchmark' | 'data
 
 /**
  * An OGC service as the API presents it: the entity, plus `problems`, one line
- * for each collection of the served version that is left out.
+ * for each reason its live version is not served.
  */
 export const ogcServiceResponseSchema = ogcServiceSchema.extend({
   problems: z.array(z.string()).default([]),
 });
 export type OgcServiceRecord = z.infer<typeof ogcServiceResponseSchema>;
 export type { OgcServiceVersion };
-/** One collection of an OGC service version. */
-export type OgcServiceCollection = OgcServiceVersion['collections'][number];
 
 /** The fields every paged row has. */
 export interface PagedEntity {
@@ -2039,9 +2037,9 @@ export function useApiClient() {
     );
 
   /*
-   * OGC services — queries of the library served as OGC API Features
-   * collections at `/ogc/{slug}`. A version holds the collections; saving one
-   * is checked against the queries it names, and a 400 says which field.
+   * OGC services — OGC API Features services at `/ogc/{path}`, each made of
+   * five queries. A version pins one version of each; saving one is checked
+   * against the reserved variable names, and a 400 says which field.
    */
   const ensureOgcEnabled = () => ensureFeatureEnabled('ogc');
 
@@ -2105,7 +2103,7 @@ export function useApiClient() {
 
   const createOgcServiceVersion = (
     id: string,
-    input: { collections: OgcServiceCollection[]; comment?: string | null },
+    input: Record<string, unknown>,
   ) => {
     ensureOgcEnabled();
     return request(
@@ -2115,7 +2113,7 @@ export function useApiClient() {
     );
   };
 
-  /** The note on an OGC service version; its collections are immutable. */
+  /** The note on an OGC service version; its queries are immutable. */
   const annotateOgcServiceVersion = (id: string, version: number | string, comment: string | null) => {
     ensureOgcEnabled();
     return request(

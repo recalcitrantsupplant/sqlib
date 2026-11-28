@@ -100,9 +100,12 @@ export async function registerOgcRoutes(
     basePath: string;
     /** The prefix clients see, for links when `SQLIB_OGC_BASE_URL` is unset. */
     publicBasePath: string;
+    /** The served services. Tests give their own; the server reads the store. */
+    services?: () => OgcServiceMap;
   },
 ): Promise<void> {
   const { basePath, publicBasePath } = options;
+  const servedServices = options.services ?? currentOgcServices;
 
   /**
    * The queryables of each collection of each service version, read once by
@@ -124,7 +127,7 @@ export async function registerOgcRoutes(
     const parts = rest.split('/').map(part => decodeURIComponent(part));
     const trailing = parts.length > 1 && parts[parts.length - 1] === '';
     if (trailing) parts.pop();
-    const services = currentOgcServices();
+    const services = servedServices();
     for (let length = Math.min(3, parts.length); length >= 1; length -= 1) {
       const path = parts.slice(0, length).join('/');
       const service = services.byPath.get(path);
@@ -307,7 +310,7 @@ export async function registerOgcRoutes(
     const names = service.slots.items.roles.queryables;
     const slot = service.slots.queryables;
     if (!slot || names.length === 0) return ogcQueryablesFromRows([], names);
-    const services = currentOgcServices();
+    const services = servedServices();
     if (queryablesFor !== services) {
       queryablesFor = services;
       queryablesCache.clear();
@@ -327,7 +330,7 @@ export async function registerOgcRoutes(
     const { service } = target;
     const [row, found] = await Promise.all([collectionRow(request, service, collectionId), queryablesOf(request, service, collectionId)]);
     const properties: Record<string, unknown> = {};
-    if (service.slots.items.roles.filter || service.slots.items.roles.bbox) properties.geometry = { format: 'geometry-any' };
+    if (service.slots.items.roles.filter) properties.geometry = { format: 'geometry-any' };
     for (const [name, queryable] of Object.entries(found)) properties[name] = queryableSchema(queryable);
     return reply.header('content-type', SCHEMA_TYPE).send({
       $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -449,6 +452,9 @@ export async function registerOgcRoutes(
       if (value !== undefined) reply.header(name, value);
     }
     if (response.statusCode !== 200) {
+      const text = response.body;
+      if (/\[LUC_CURSOR_(MALFORMED|OTHER_SORT)\]/.test(text)) throw new OgcAnswer(400, 'cursor: the value is not a cursor of this collection.');
+      if (text.includes('[LUC_ENTITY_SORT_NEEDS_REBUILD]')) throw new OgcAnswer(500, 'The index needs a rebuild before it can page this collection.');
       const contentType = response.headers['content-type'];
       if (contentType) reply.header('content-type', contentType);
       return reply.code(response.statusCode).send(response.rawPayload);

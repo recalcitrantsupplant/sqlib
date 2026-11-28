@@ -278,7 +278,7 @@ export const SECTION_DEFINITIONS: Record<ListSection, SectionDefinition> = {
     savedKinds: [{ type: 'ogcService', label: 'OGC services' }],
     libraryScoped: true,
     blurb:
-      'An OGC service publishes queries of the library as OGC API Features collections at /ogc/{slug}. Each collection maps one query\'s columns and parameters to features, geometry, paging and queryables.',
+      'An OGC service serves OGC API Features at /ogc/{path}, from five queries: collections, collection, items, item and queryables. Reserved variable names give each variable its role.',
     docsAnchor: 'ogcservice',
   },
   tests: {
