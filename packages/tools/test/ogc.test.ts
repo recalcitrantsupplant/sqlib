@@ -1,146 +1,150 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cqlQueryableValues,
   checkOgcContext,
-  ogcJsonLdContext,
-  ogcLexicalProperties,
-  OgcRequestError,
-  checkOgcObject,
+  checkOgcServicePath,
   combineCql,
   cqlBboxClause,
   cqlComparisons,
   cqlDatetimeClauses,
   cqlProperties,
+  cqlQueryableValues,
+  ogcCollectionBody,
+  ogcJsonLdContext,
+  ogcLexicalProperties,
   ogcParamKinds,
+  ogcQueryablesFromRows,
+  ogcQueryRoles,
+  OgcRequestError,
   parseBbox,
-  splitBbox,
   parseCql2Json,
   parseDatetime,
   parseLimit,
   parseOffset,
   renameCqlProperties,
-  type OgcCheckContext,
-  type OgcObject,
+  splitBbox,
+  type OgcQueryShape,
 } from '../src/ogc.js';
 
-const valuesContext: OgcCheckContext = {
+const itemsShape: OgcQueryShape = {
   isSelect: true,
   inputs: {
-    tables: [['feature'], ['minx', 'miny', 'maxx', 'maxy'], ['start', 'end'], ['skip'], ['state']],
+    tables: [['collectionId'], ['minx', 'miny', 'maxx', 'maxy'], ['datetimeStart', 'datetimeEnd'], ['skipGeometry'], ['zone']],
     limits: ['1'],
     offsets: ['2'],
   },
-  outputs: ['feature', 'name', 'wkt', 'state'],
+  outputs: ['featureId', 'feature', 'geometry', 'name', 'zone'],
 };
 
-const valuesOgc: OgcObject = {
-  collectionId: 'parcels',
-  title: 'Parcels',
-  mode: 'values',
-  feature: { var: 'feature', base: 'https://example.org/parcel/' },
-  geometry: 'wkt',
-  params: {
-    limit: '1',
-    offset: '2',
-    bbox: ['minx', 'miny', 'maxx', 'maxy'],
-    datetime: ['start', 'end'],
-    skipGeometry: 'skip',
-  },
-  queryables: { state: { type: 'string' } },
-};
-
-const cqlContext: OgcCheckContext = {
-  isSelect: true,
-  inputs: { tables: [['feature'], ['filter', 'limit', 'after'], ['skip']], limits: [], offsets: [] },
-  outputs: ['feature', 'wkt', 'total', 'cursor', 'name'],
-};
-
-const cqlOgc: OgcObject = {
-  collectionId: 'sites',
-  title: 'Sites',
-  mode: 'cql2',
-  feature: { var: 'feature', base: 'https://example.org/site/' },
-  geometry: 'wkt',
-  params: { filter: 'filter', limit: 'limit', cursor: 'after', skipGeometry: 'skip' },
-  outputs: { numberMatched: 'total', nextCursor: 'cursor' },
-  cql: { geometryField: 'https://example.org/field/geom', fields: { name: 'https://example.org/field/name' } },
-  queryables: { name: { type: 'string' } },
-};
-
-describe('checkOgcObject', () => {
-  it('accepts a values collection and a cql2 collection', () => {
-    expect(checkOgcObject(valuesOgc, valuesContext)).toBeNull();
-    expect(checkOgcObject(cqlOgc, cqlContext)).toBeNull();
+describe('checkOgcServicePath', () => {
+  it.each(['rail', 'rail/2026', 'a/b/c', 'x-1'])('accepts %s', path => {
+    expect(checkOgcServicePath(path)).toBeNull();
   });
 
-  it('accepts a collection with no geometry', () => {
-    const { skipGeometry: _skip, ...params } = valuesOgc.params!;
-    expect(checkOgcObject({ ...valuesOgc, geometry: null, params }, valuesContext)).toBeNull();
+  it.each(['', 'Rail', '/rail', 'rail/', 'a/b/c/d', '-rail', 'rail_x', 7])('refuses %s', path => {
+    expect(checkOgcServicePath(path)).toMatch(/one to three segments/);
   });
 
-  it.each([
-    [{ ...valuesOgc, collectionId: 'has space' }, 'collectionId'],
-    [{ ...valuesOgc, mode: 'sparql' }, 'ogc.mode'],
-    [{ ...valuesOgc, feature: { var: 'nope', base: 'https://example.org/' } }, 'ogc.feature.var'],
-    [{ ...valuesOgc, feature: { var: 'feature', base: 'not an iri' } }, 'ogc.feature.base'],
-    [{ ...valuesOgc, geometry: undefined }, 'ogc.geometry'],
-    [{ ...valuesOgc, geometry: 'missing' }, 'ogc.geometry'],
-    [{ ...valuesOgc, point: ['lon', 'lat'] }, 'not both'],
-    [{ ...valuesOgc, params: { ...valuesOgc.params, limit: undefined } }, 'ogc.params.limit'],
-    [{ ...valuesOgc, params: { ...valuesOgc.params, limit: '9' } }, 'ogc.params.limit'],
-    [{ ...valuesOgc, params: { ...valuesOgc.params, bbox: ['minx', 'miny', 'maxx', 'start'] } }, 'ogc.params.bbox'],
-    [{ ...valuesOgc, params: { ...valuesOgc.params, filter: 'x' } }, 'only a cql2 collection'],
-    [{ ...valuesOgc, queryables: { bbox: { type: 'string' } } }, 'OGC parameter name'],
-    [{ ...valuesOgc, queryables: { state: {} } }, 'type is required'],
-    [{ ...valuesOgc, queryables: { other: { type: 'string' } } }, 'not a VALUES parameter'],
-    [{ ...valuesOgc, queryables: { state: { type: 'string', var: 'feature' } } }, 'already used'],
-    [{ ...valuesOgc, pageSize: { default: 50, max: 20 } }, 'ogc.pageSize'],
-    [{ ...valuesOgc, extent: { spatial: [[1, 2, 3]] } }, 'ogc.extent.spatial'],
-  ])('refuses a bad values object (%#)', (ogc, message) => {
-    expect(checkOgcObject(ogc, valuesContext)).toContain(message);
+  it('refuses an OGC resource name as a segment', () => {
+    expect(checkOgcServicePath('rail/collections')).toContain('"collections"');
+    expect(checkOgcServicePath('items')).toContain('"items"');
+  });
+});
+
+describe('ogcQueryRoles', () => {
+  it('gives an items query its roles from the reserved names', () => {
+    const { roles, problems } = ogcQueryRoles('items', itemsShape);
+    expect(problems).toEqual([]);
+    expect(roles).toMatchObject({
+      collectionIdInput: true,
+      bbox: true,
+      datetime: true,
+      skipGeometry: true,
+      filter: false,
+      limit: '1',
+      offset: '2',
+      queryables: ['zone'],
+      properties: ['name', 'zone'],
+      outputs: ['featureId', 'feature', 'geometry'],
+    });
   });
 
-  it.each([
-    [{ ...cqlOgc, params: { ...cqlOgc.params, bbox: ['a', 'b', 'c', 'd'] } }, 'sends bbox to the index'],
-    [{ ...cqlOgc, params: { ...cqlOgc.params, filter: undefined } }, 'ogc.params.filter'],
-    [{ ...cqlOgc, params: { ...cqlOgc.params, cursor: undefined } }, 'needs ogc.params.cursor'],
-    [{ ...cqlOgc, cql: undefined }, 'ogc.cql must be an object'],
-    [{ ...cqlOgc, cql: {} }, 'geometryField'],
-    [{ ...cqlOgc, queryables: { name: { var: 'name' } } }, 'index field'],
-    [{ ...cqlOgc, outputs: { numberMatched: 'nope' } }, 'ogc.outputs.numberMatched'],
-  ])('refuses a bad cql2 object (%#)', (ogc, message) => {
-    expect(checkOgcObject(ogc, cqlContext)).toContain(message);
+  it('needs the identifying output and input of each slot', () => {
+    const bare: OgcQueryShape = { isSelect: true, inputs: { tables: [], limits: [], offsets: [] }, outputs: ['x'] };
+    expect(ogcQueryRoles('collections', bare).problems).toEqual(['the collections query must return ?collectionId']);
+    expect(ogcQueryRoles('collection', bare).problems).toContain('the collection query must declare VALUES ?collectionId { UNDEF }');
+    expect(ogcQueryRoles('items', bare).problems).toEqual(['the items query must return ?featureId']);
+    expect(ogcQueryRoles('item', bare).problems).toContain('the item query must declare VALUES ?featureId { UNDEF }');
+    expect(ogcQueryRoles('queryables', bare).problems).toEqual(['the queryables query must return ?property']);
   });
 
-  it('refuses anything but a SELECT', () => {
-    expect(checkOgcObject(valuesOgc, { ...valuesContext, isSelect: false })).toContain('SELECT');
+  it('refuses a split bbox, a queryable that is an OGC parameter and cursor without filter', () => {
+    const shape: OgcQueryShape = {
+      isSelect: true,
+      inputs: { tables: [['minx', 'miny'], ['maxx', 'maxy'], ['limit'], ['cursor']], limits: [], offsets: [] },
+      outputs: ['featureId'],
+    };
+    const { problems } = ogcQueryRoles('items', shape);
+    expect(problems.filter(p => p.includes('?minx ?miny ?maxx ?maxy'))).toHaveLength(2);
+    expect(problems).toContain('?limit cannot be a queryable: "limit" is an OGC parameter');
+    expect(problems).toContain('?cursor needs ?filter: cursor paging is cql2 mode');
+  });
+
+  it('refuses inputs that a slot does not fill, and anything but a SELECT', () => {
+    const shape: OgcQueryShape = { isSelect: false, inputs: { tables: [['zone']], limits: [], offsets: [] }, outputs: ['collectionId'] };
+    expect(ogcQueryRoles('collections', shape).problems).toEqual(['the collections query must be a SELECT', '?zone is not an input of the collections query']);
+  });
+
+  it('needs all four bbox outputs of a collection, or none', () => {
+    const shape: OgcQueryShape = { isSelect: true, inputs: { tables: [], limits: [], offsets: [] }, outputs: ['collectionId', 'minx', 'miny'] };
+    expect(ogcQueryRoles('collections', shape).problems).toEqual(['the collections query must return all of ?minx ?miny ?maxx ?maxy, or none']);
   });
 });
 
 describe('ogcParamKinds', () => {
   it('gives each filled variable its kind', () => {
-    expect(ogcParamKinds(valuesOgc)).toEqual({
-      feature: { kind: 'iri' },
+    const { roles } = ogcQueryRoles('items', itemsShape);
+    expect(ogcParamKinds(roles, { zone: { type: 'integer' } })).toEqual({
+      collectionId: { kind: 'string' },
       minx: { kind: 'decimal', list: true },
       miny: { kind: 'decimal', list: true },
       maxx: { kind: 'decimal', list: true },
       maxy: { kind: 'decimal', list: true },
-      start: { kind: 'dateTime' },
-      end: { kind: 'dateTime' },
+      datetimeStart: { kind: 'dateTime' },
+      datetimeEnd: { kind: 'dateTime' },
+      skipGeometry: { kind: 'boolean' },
       '1': { kind: 'integer' },
       '2': { kind: 'integer' },
-      skip: { kind: 'boolean' },
-      state: { kind: 'string', list: true },
+      zone: { kind: 'integer', list: true },
+    });
+  });
+});
+
+describe('collections and queryables from rows', () => {
+  it('builds a collection with its extent', () => {
+    expect(ogcCollectionBody({ collectionId: 'stations', title: 'Stations', minx: '1', miny: '2', maxx: '3', maxy: '4' })).toMatchObject({
+      id: 'stations',
+      title: 'Stations',
+      extent: { spatial: { bbox: [[1, 2, 3, 4]] } },
     });
   });
 
-  it('leaves cql2 queryables out: they go in the filter', () => {
-    expect(Object.keys(ogcParamKinds(cqlOgc)).sort()).toEqual(['after', 'feature', 'filter', 'limit', 'skip']);
+  it('reads types, titles and values, and keeps only the items queryables', () => {
+    const rows = [
+      { property: 'zone', type: 'integer', title: 'Zone' },
+      { property: 'zone', value: '1' },
+      { property: 'zone', value: '2' },
+      { property: 'zone', value: 'two' },
+      { property: 'colour', value: 'red' },
+    ];
+    expect(ogcQueryablesFromRows(rows, ['zone', 'stepFree'])).toEqual({
+      zone: { type: 'integer', title: 'Zone', values: [1, 2] },
+      stepFree: { type: 'string' },
+    });
   });
 });
 
 describe('cqlQueryableValues', () => {
-  const queryables = { zone: { type: 'integer' as const }, name: { type: 'string' as const } };
+  const queryables = new Set(['zone', 'name']);
 
   it('reads an and of = and in as the values of each queryable', () => {
     const filter = { op: 'and', args: [
@@ -235,8 +239,7 @@ describe('CQL2-JSON', () => {
   });
 });
 
-describe('JSON-LD terms of a collection', () => {
-  const ogc = { collectionId: 'stations', title: 'Stations', mode: 'values' as const, feature: { var: 'feature', base: 'https://example.org/rail/' } };
+describe('JSON-LD terms of a service', () => {
   const XSD = 'http://www.w3.org/2001/XMLSchema#';
 
   it('accepts @id with @type or @language, on properties the collection returns', () => {
@@ -245,8 +248,8 @@ describe('JSON-LD terms of a collection', () => {
   });
 
   it('names the term that is wrong', () => {
-    expect(checkOgcContext({ colour: { '@id': 'https://example.org/rail/colour' } }, ['name'])).toContain('context.colour');
-    expect(checkOgcContext({ name: { '@id': 'name' } }, ['name'])).toContain('context.name.@id');
+    expect(checkOgcContext({ colour: { '@id': 'https://example.org/rail/colour' } }, ['name'])).toContain('jsonLdContext.colour');
+    expect(checkOgcContext({ name: { '@id': 'name' } }, ['name'])).toContain('jsonLdContext.name.@id');
     expect(checkOgcContext({ name: { '@id': 'https://x.org/n', '@vocab': 'https://x.org/' } }, ['name'])).toContain('"@vocab" is not allowed');
     expect(checkOgcContext({ name: { '@id': 'https://x.org/n', '@type': '@id', '@language': 'en' } }, ['name'])).toContain('not both');
   });
@@ -254,7 +257,8 @@ describe('JSON-LD terms of a collection', () => {
   it('keeps decimals lexical, and builds the served context around the terms', () => {
     const terms = { price: { '@id': 'https://x.org/price', '@type': `${XSD}decimal` }, zone: { '@id': 'https://x.org/zone', '@type': `${XSD}integer` } };
     expect(ogcLexicalProperties(terms)).toEqual(['price']);
-    const context = ogcJsonLdContext(ogc, terms)['@context'] as Record<string, unknown>;
-    expect(context).toMatchObject({ '@base': 'https://example.org/rail/', id: '@id', properties: '@nest', links: null, ...terms });
+    const context = ogcJsonLdContext(terms)['@context'] as Record<string, unknown>;
+    expect(context).not.toHaveProperty('@base');
+    expect(context).toMatchObject({ id: '@id', properties: '@nest', links: null, ...terms });
   });
 });
