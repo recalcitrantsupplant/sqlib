@@ -229,6 +229,8 @@ export interface ReservedRow {
   line: number | null;
   /** One sentence on what the name does. */
   meaning: string;
+  /** For an optional input, what happens when the query leaves it out. */
+  ifAbsent: string | null;
 }
 
 interface ReservedSpec {
@@ -236,6 +238,7 @@ interface ReservedSpec {
   direction: 'input' | 'output';
   required?: boolean;
   meaning: string;
+  ifAbsent?: string;
   /** For LIMIT and OFFSET, which are not variables. */
   keyword?: 'LIMIT' | 'OFFSET';
 }
@@ -258,7 +261,7 @@ const RESERVED: Record<OgcSlot, ReservedSpec[]> = {
     { names: DATETIME, direction: 'output', meaning: "The collection's temporal extent: its first and last date or time." },
   ],
   items: [
-    { names: ['collectionId'], direction: 'input', meaning: PATH_COLLECTION },
+    { names: ['collectionId'], direction: 'input', meaning: PATH_COLLECTION, ifAbsent: 'Without it, every collection serves the same features.' },
     { names: BBOX, direction: 'input', meaning: 'The bbox parameter of the request.' },
     { names: DATETIME, direction: 'input', meaning: 'The datetime parameter of the request: the start and end of the interval.' },
     { names: ['1'], keyword: 'LIMIT', direction: 'input', meaning: 'The limit parameter of the request, plus one to find the next page.' },
@@ -274,13 +277,13 @@ const RESERVED: Record<OgcSlot, ReservedSpec[]> = {
   ],
   item: [
     { names: ['featureId'], direction: 'input', required: true, meaning: 'The {featureId} of the request path.' },
-    { names: ['collectionId'], direction: 'input', meaning: PATH_COLLECTION },
+    { names: ['collectionId'], direction: 'input', meaning: PATH_COLLECTION, ifAbsent: 'Without it, a feature id finds the feature in every collection.' },
     { names: ['featureId'], direction: 'output', required: true, meaning: "The feature's id, used in its URL." },
     { names: ['feature'], direction: 'output', meaning: "The feature's IRI, written as its GeoJSON id." },
     { names: ['geometry'], direction: 'output', meaning: "The feature's geometry, as a WKT or GeoJSON literal." },
   ],
   queryables: [
-    { names: ['collectionId'], direction: 'input', meaning: "The {collectionId} of the request path, to list one collection's queryables." },
+    { names: ['collectionId'], direction: 'input', meaning: PATH_COLLECTION, ifAbsent: 'Without it, every collection lists the same queryables.' },
     { names: ['property'], direction: 'output', required: true, meaning: 'The name of a queryable: a VALUES variable of the items query.' },
     { names: ['type'], direction: 'output', meaning: "The queryable's JSON Schema type, such as string or integer." },
     { names: ['title'], direction: 'output', meaning: "The queryable's title." },
@@ -305,8 +308,8 @@ export function inputLine(queryText: string, name: string): number | null {
 export function outputLine(queryText: string, name: string): number | null {
   const lines = queryText.split('\n');
   const variable = `\\?${escapeName(name)}\\b`;
-  return firstLine(lines, new RegExp(`\\bAS\\s+${variable}`, 'i'))
-    ?? firstLine(lines, new RegExp(`\\bSELECT\\b.*${variable}`, 'i'))
+  return firstLine(lines, new RegExp(`\\bSELECT\\b.*${variable}`, 'i'))
+    ?? firstLine(lines, new RegExp(`\\bAS\\s+${variable}`, 'i'))
     ?? firstLine(lines, new RegExp(variable));
 }
 
@@ -329,7 +332,7 @@ export function reservedRows(slot: OgcSlot, signature: QuerySignature, queryText
       present = spec.names === DATETIME ? spec.names.some((name) => outputs.has(name)) : spec.names.every((name) => outputs.has(name));
       if (present) line = outputLine(queryText, spec.names.find((name) => outputs.has(name))!);
     }
-    return { label, direction: spec.direction, required: Boolean(spec.required), present, line, meaning: spec.meaning };
+    return { label, direction: spec.direction, required: Boolean(spec.required), present, line, meaning: spec.meaning, ifAbsent: spec.ifAbsent ?? null };
   });
   const rank = (row: ReservedRow) => (row.direction === 'input' ? 0 : 2) + (row.required ? 0 : 1);
   return rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row);

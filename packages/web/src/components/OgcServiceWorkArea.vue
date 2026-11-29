@@ -191,7 +191,7 @@
                     @update:model-value="(queryId) => chooseQuery(selectedSlot!, queryId)"
                   />
                 </FormField>
-                <FormField label="Version">
+                <FormField label="Version" class="field-number">
                   <select
                     class="control"
                     data-testid="ogc-slot-version"
@@ -207,45 +207,49 @@
             </section>
 
             <template v-if="selectedSignature">
-              <section v-for="group in reservedGroups" :key="group.direction" class="editor-group">
-                <SectionLabel as="h4">{{ group.label }}</SectionLabel>
-                <ul class="reserved" :data-testid="`ogc-reserved-${group.direction}`">
-                  <li
-                    v-for="row in group.rows"
-                    :key="row.label"
-                    class="reserved-row"
-                    :class="{ 'reserved-row--absent': !row.present }"
-                    :title="`${row.meaning} ${row.required ? 'Required.' : 'Optional.'}`"
-                  >
-                    <CircleCheck v-if="row.present" :size="14" class="reserved-icon reserved-icon--present" />
-                    <CircleX v-else-if="row.required" :size="14" class="reserved-icon reserved-icon--missing" />
-                    <Circle v-else :size="14" class="reserved-icon" />
-                    <span class="mono">{{ row.label }}</span>
-                    <button
-                      v-if="row.line"
-                      type="button"
-                      class="line-link"
-                      :title="`Show line ${row.line}`"
-                      @click="showLine(row.line)"
-                    >L{{ row.line }}</button>
-                  </li>
-                </ul>
-              </section>
-              <section v-for="group in variableGroups" :key="group.label" class="editor-group">
-                <SectionLabel as="h4" :count="group.rows.length">{{ group.label }}</SectionLabel>
-                <ul class="reserved">
-                  <li v-for="row in group.rows" :key="row.name" class="reserved-row" :title="group.title">
-                    <span class="mono">?{{ row.name }}</span>
-                    <button
-                      v-if="row.line"
-                      type="button"
-                      class="line-link"
-                      :title="`Show line ${row.line}`"
-                      @click="showLine(row.line)"
-                    >L{{ row.line }}</button>
-                  </li>
-                </ul>
-              </section>
+              <div v-if="reservedGroups.length" class="name-columns">
+                <section v-for="group in reservedGroups" :key="group.direction" class="editor-group">
+                  <SectionLabel as="h4">{{ group.label }}</SectionLabel>
+                  <ul class="reserved" :data-testid="`ogc-reserved-${group.direction}`">
+                    <li
+                      v-for="row in group.rows"
+                      :key="row.label"
+                      class="reserved-row"
+                      :class="{ 'reserved-row--absent': !row.present, 'reserved-row--optional': !row.required, 'reserved-row--required': row.required }"
+                      :title="reservedTitle(row)"
+                    >
+                      <CircleCheck v-if="row.present" :size="14" class="reserved-icon reserved-icon--present" />
+                      <CircleX v-else-if="row.required" :size="14" class="reserved-icon reserved-icon--missing" />
+                      <Circle v-else :size="14" class="reserved-icon" />
+                      <span class="mono">{{ row.label }}</span>
+                      <button
+                        v-if="row.line"
+                        type="button"
+                        class="line-link"
+                        :title="`Show line ${row.line}`"
+                        @click="showLine(row.line)"
+                      >L{{ row.line }}</button>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+              <div v-if="variableGroups.length" class="name-columns">
+                <section v-for="group in variableGroups" :key="group.label" class="editor-group">
+                  <SectionLabel as="h4" :count="group.rows.length">{{ group.label }}</SectionLabel>
+                  <ul class="reserved">
+                    <li v-for="row in group.rows" :key="row.name" class="reserved-row" :title="group.title">
+                      <span class="mono">?{{ row.name }}</span>
+                      <button
+                        v-if="row.line"
+                        type="button"
+                        class="line-link"
+                        :title="`Show line ${row.line}`"
+                        @click="showLine(row.line)"
+                      >L{{ row.line }}</button>
+                    </li>
+                  </ul>
+                </section>
+              </div>
             </template>
 
             <section v-if="selectedQueryVersion" class="editor-group">
@@ -260,37 +264,50 @@
               />
             </section>
 
-            <section v-if="(selectedSlot === 'collections' || selectedSlot === 'collection') && liveCollections.length" class="editor-group">
-              <SectionLabel as="h4" :count="liveCollections.length">Collections</SectionLabel>
-              <table class="live-table" data-testid="ogc-live-collections">
-                <thead>
-                  <tr><th>Id</th><th>Title</th></tr>
-                </thead>
-                <tbody>
-                  <tr v-for="collection in liveCollections" :key="collection.id">
-                    <td class="mono">{{ collection.id }}</td>
-                    <td>{{ collection.title }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </section>
-
-            <section v-if="selectedSlot === 'queryables' && liveQueryables.length" class="editor-group">
-              <SectionLabel as="h4" :count="liveQueryables.length">Queryables</SectionLabel>
-              <table class="live-table" data-testid="ogc-live-queryables">
-                <thead>
-                  <tr><th>Collection</th><th>Name</th><th>Type</th><th>Title</th><th class="numeric">Values</th></tr>
-                </thead>
-                <tbody>
-                  <tr v-for="row in liveQueryables" :key="`${row.collection} ${row.name}`">
-                    <td class="mono">{{ row.collection }}</td>
-                    <td class="mono">{{ row.name }}</td>
-                    <td>{{ row.type }}</td>
-                    <td>{{ row.title }}</td>
-                    <td class="numeric">{{ row.values ?? '—' }}</td>
-                  </tr>
-                </tbody>
-              </table>
+            <section v-if="selectedQueryVersion" class="editor-group run-group" data-testid="ogc-slot-run">
+              <form class="run-row" @submit.prevent="runSlot">
+                <label v-for="name in runInputs" :key="name" class="run-field">
+                  <span class="mono">?{{ name }}</span>
+                  <input
+                    v-model="runValues[name]"
+                    class="control control-mono"
+                    spellcheck="false"
+                    :list="name === 'collectionId' ? 'ogc-run-collections' : undefined"
+                    :data-testid="`ogc-run-${name}`"
+                  >
+                </label>
+                <datalist id="ogc-run-collections">
+                  <option v-for="id in knownCollectionIds" :key="id" :value="id" />
+                </datalist>
+                <button
+                  type="submit"
+                  class="btn-compact btn-primary"
+                  :disabled="!canRun"
+                  :title="config.backend ? undefined : 'Choose a backend first.'"
+                  data-testid="ogc-run"
+                >
+                  <Play :size="12" />Run
+                </button>
+              </form>
+              <InlineNote v-if="runError" tone="danger" data-testid="ogc-run-error">{{ runError }}</InlineNote>
+              <template v-if="runResult">
+                <div class="group-head">
+                  <SectionLabel as="h4" :count="runResult.rows.length">Result</SectionLabel>
+                  <span class="run-meta" data-testid="ogc-run-meta">{{ runMeta }}</span>
+                </div>
+                <div class="live-scroll">
+                  <table class="live-table" data-testid="ogc-run-result">
+                    <thead>
+                      <tr><th v-for="name in runResult.vars" :key="name" class="mono">?{{ name }}</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="(row, index) in runResult.rows.slice(0, RUN_ROWS_SHOWN)" :key="index">
+                        <td v-for="name in runResult.vars" :key="name" :title="row[name]">{{ row[name] ?? '' }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </template>
             </section>
 
             <section v-if="selectedSlot === 'items'" class="editor-group">
@@ -303,8 +320,8 @@
               </div>
               <div v-if="config.jsonLdContext.length" class="rows rows--terms">
                 <span class="row-head">Property</span>
-                <span class="row-head">IRI</span>
-                <span class="row-head">Kind</span>
+                <span class="row-head" title="The IRI that the property name stands for.">Property IRI</span>
+                <span class="row-head" title="How the property's values are written in GeoJSON-LD.">Value</span>
                 <span class="row-head" />
                 <span />
                 <template v-for="(row, index) in config.jsonLdContext" :key="index">
@@ -312,12 +329,12 @@
                     <option value="">—</option>
                     <option v-for="column in withCurrent(itemProperties, row.property)" :key="column" :value="column">{{ column }}</option>
                   </select>
-                  <input v-model="row.iri" class="control control-mono" aria-label="IRI" spellcheck="false" :data-testid="`ogc-term-iri-${index}`">
-                  <select v-model="row.kind" class="control" aria-label="Kind" :data-testid="`ogc-term-kind-${index}`">
-                    <option value="literal">Literal</option>
+                  <input v-model="row.iri" class="control control-mono" aria-label="Property IRI" spellcheck="false" :data-testid="`ogc-term-iri-${index}`">
+                  <select v-model="row.kind" class="control" aria-label="Value" :data-testid="`ogc-term-kind-${index}`">
+                    <option value="literal">Plain literal</option>
                     <option value="iri">IRI</option>
-                    <option value="datatype">Datatype</option>
-                    <option value="language">Language</option>
+                    <option value="datatype">Typed literal</option>
+                    <option value="language">Language literal</option>
                   </select>
                   <DatatypeSelect
                     v-if="row.kind === 'datatype'"
@@ -377,7 +394,7 @@
  */
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
-import { Circle, CircleCheck, CircleHelp, CircleX, Info, Map as MapIcon, Plus, TriangleAlert, X } from '@lucide/vue';
+import { Circle, CircleCheck, CircleHelp, CircleX, Info, Map as MapIcon, Play, Plus, TriangleAlert, X } from '@lucide/vue';
 // @ts-ignore - Nuxt auto-import
 import { useRuntimeConfig } from '#imports';
 import SaveBar from './shared/SaveBar.vue';
@@ -419,6 +436,7 @@ import {
   versionBody,
   type OgcSlot,
   type QuerySignature,
+  type ReservedRow,
   type RoleChip,
   type ServiceConfig,
 } from '@/lib/ogcServiceForm';
@@ -776,6 +794,11 @@ const selectedVersions = computed(() =>
   [...(selectedPin.value ? versionsByQuery[selectedPin.value.queryId] ?? [] : [])].sort((a, b) => b.version - a.version),
 );
 const selectedQueryVersion = computed(() => (selectedSlot.value ? versionById.value.get(config.value[SLOT_FIELD[selectedSlot.value]]) ?? null : null));
+function reservedTitle(row: ReservedRow): string {
+  const verb = row.direction === 'input' ? 'declare' : 'return';
+  if (row.required) return `${row.meaning} The query must ${verb} it.`;
+  return `${row.meaning} ${row.ifAbsent ?? `The query may leave it out.`}`;
+}
 const queryPeek = ref<InstanceType<typeof CodePeek> | null>(null);
 function showLine(line: number) {
   void queryPeek.value?.goToLine(line);
@@ -917,42 +940,78 @@ function addTerm() {
   config.value.jsonLdContext.push({ property: '', iri: '', kind: 'literal', datatype: '', language: '' });
 }
 
-/* ------------------------------------------------------- the live service */
+/* ------------------------------------------------------- running a slot */
 
-interface LiveQueryable { collection: string; name: string; type: string; title: string; values: number | null }
+const RUN_INPUTS = ['collectionId', 'featureId'] as const;
+const RUN_ROWS_SHOWN = 50;
 
-const liveCollections = ref<Array<{ id: string; title: string }>>([]);
-const liveQueryables = ref<LiveQueryable[]>([]);
+const runValues = reactive<Record<string, string>>({ collectionId: '', featureId: '' });
+const runResult = ref<{ vars: string[]; rows: Array<Record<string, string>>; at: Date; ms: number | null } | null>(null);
+const runError = ref<string | null>(null);
+const isRunning = ref(false);
+const knownCollectionIds = ref<string[]>([]);
 
-/** The collections and queryables the saved service serves now, for the viewer. */
-async function loadLive() {
-  liveCollections.value = [];
-  liveQueryables.value = [];
-  if (!serviceId.value || isScratch.value || !saved.path || apiBaseUrl.value === 'browser') return;
-  const root = ogcServiceUrl(apiBaseUrl.value, saved.path);
+/** The reserved inputs that the selected query declares with VALUES. */
+const runInputs = computed(() => {
+  const declared = new Set((selectedSignature.value?.valuesInputs ?? []).flat());
+  if (!selectedSlot.value || selectedSlot.value === 'collections') return [];
+  return RUN_INPUTS.filter((name) => declared.has(name));
+});
+
+const canRun = computed(() =>
+  Boolean(selectedQueryVersion.value && config.value.backend && !isRunning.value)
+  && runInputs.value.every((name) => runValues[name]?.trim()),
+);
+
+const runMeta = computed(() => {
+  const result = runResult.value;
+  if (!result) return '';
+  const time = result.at.toLocaleTimeString();
+  return result.ms == null ? time : `${time} · ${Math.round(result.ms)} ms`;
+});
+
+watch([selectedSlot, () => selectedQueryVersion.value?.id], () => {
+  runResult.value = null;
+  runError.value = null;
+});
+
+async function runSlot() {
+  const version = selectedQueryVersion.value;
+  const signature = selectedSignature.value;
+  if (!version || !canRun.value) return;
+  isRunning.value = true;
+  runError.value = null;
   try {
-    const response = await fetch(`${root}/collections`, { headers: { accept: 'application/json' } });
-    if (!response.ok) return;
-    const body = (await response.json()) as { collections?: Array<{ id: string; title?: string }> };
-    liveCollections.value = (body.collections ?? []).map((collection) => ({ id: collection.id, title: collection.title ?? collection.id }));
-    const rows: LiveQueryable[] = [];
-    for (const collection of liveCollections.value) {
-      const answer = await fetch(`${root}/collections/${encodeURIComponent(collection.id)}/queryables`, { headers: { accept: 'application/schema+json' } });
-      if (!answer.ok) continue;
-      const schema = (await answer.json()) as { properties?: Record<string, { type?: string; format?: string; title?: string; enum?: unknown[] }> };
-      for (const [name, property] of Object.entries(schema.properties ?? {})) {
-        rows.push({
-          collection: collection.id,
-          name,
-          type: property.format === 'uri' ? 'uri' : property.format ?? property.type ?? '',
-          title: property.title ?? '',
-          values: property.enum ? property.enum.length : null,
-        });
-      }
+    const response = await apiClient.executeTarget({
+      targetId: version.id,
+      backendId: config.value.backend,
+      arguments: runInputs.value.map((name) => ({
+        head: { vars: [name] },
+        results: { bindings: [{ [name]: { type: 'literal' as const, value: runValues[name]!.trim() } }] },
+      })),
+      limits: (signature?.limitParameters ?? []).map((name) => ({ name, value: config.value.pageSize })),
+      offsets: (signature?.offsetParameters ?? []).map((name) => ({ name, value: 0 })),
+    });
+    const body = JSON.parse(response.body) as { head?: { vars?: string[] }; results?: { bindings?: Array<Record<string, { value: string }>> } };
+    const vars = body.head?.vars ?? [];
+    const rows = (body.results?.bindings ?? []).map((binding) =>
+      Object.fromEntries(Object.entries(binding).map(([name, term]) => [name, term.value])),
+    );
+    runResult.value = {
+      vars,
+      rows,
+      at: new Date(),
+      ms: response.timing?.breakdown?.serverTotalMs ?? response.timing?.breakdown?.clientTotalMs ?? null,
+    };
+    if (vars.includes('collectionId')) {
+      const ids = rows.map((row) => row.collectionId).filter((id): id is string => Boolean(id));
+      knownCollectionIds.value = [...new Set([...knownCollectionIds.value, ...ids])];
     }
-    liveQueryables.value = rows;
   } catch (error) {
-    console.error('[OgcServiceWorkArea] Could not read the service', error);
+    runResult.value = null;
+    runError.value = error instanceof Error ? error.message : 'The query could not run.';
+  } finally {
+    isRunning.value = false;
   }
 }
 
@@ -1013,7 +1072,6 @@ async function save() {
     cancelDraftSave();
     removeDraft();
     toast.success(version ? `Saved v${version.version}` : 'Saved');
-    void loadLive();
 
     if (wasScratch) {
       if (props.scratchId) draftsStore.remove(props.scratchId);
@@ -1057,8 +1115,9 @@ function clearRecord() {
   saved.path = '';
   saved.config = emptyServiceConfig();
   selectedSlot.value = null;
-  liveCollections.value = [];
-  liveQueryables.value = [];
+  runResult.value = null;
+  runError.value = null;
+  knownCollectionIds.value = [];
 }
 
 async function load(id: string) {
@@ -1095,7 +1154,6 @@ async function load(id: string) {
     config.value = clone(draft?.config ?? saved.config);
     if (draft) applyEditorBody(draft);
     selectedSlot.value = null;
-    void loadLive();
   } catch (error) {
     if (sequence === loadSequence) {
       clearRecord();
@@ -1378,7 +1436,7 @@ a.url-text:hover {
 }
 
 .rows--terms {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) var(--grid-3) minmax(0, 1fr) var(--control-h-sm);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) var(--grid-4) minmax(0, 1fr) var(--control-h-sm);
 }
 
 .row-head {
@@ -1484,6 +1542,31 @@ a.url-text:hover {
   font-family: var(--font-mono);
 }
 
+.run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.run-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-label);
+  color: var(--ink-muted);
+}
+
+.run-meta {
+  color: var(--ink-muted);
+  font-size: var(--text-label);
+}
+
+.live-scroll {
+  max-height: 24rem;
+  overflow: auto;
+}
+
 .live-table {
   width: 100%;
   border-collapse: collapse;
@@ -1498,13 +1581,24 @@ a.url-text:hover {
 }
 
 .live-table th {
+  white-space: nowrap;
   background: var(--surface-subtle);
   color: var(--ink-muted);
   font-weight: var(--weight-medium);
 }
 
-.live-table .numeric {
-  text-align: right;
+.live-table td {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-5);
+  align-items: start;
 }
 
 .reserved {
@@ -1523,7 +1617,19 @@ a.url-text:hover {
   font-size: var(--text-body);
 }
 
+.reserved-row--optional {
+  color: var(--ink-muted);
+}
+
 .reserved-row--absent {
+  color: var(--ink-subtle, var(--ink-muted));
+}
+
+.reserved-row--required .mono {
+  font-weight: var(--weight-semibold);
+}
+
+.reserved-row--optional .reserved-icon--present {
   color: var(--ink-muted);
 }
 
