@@ -1,0 +1,33 @@
+PREFIX : <https://example.org/rail/>
+PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
+
+SELECT ?featureId ?feature ?geometry ?name ?zone ?stepFree ?colour ?opened WHERE {
+  VALUES ?collectionId { UNDEF }
+  VALUES (?minx ?miny ?maxx ?maxy) { (UNDEF UNDEF UNDEF UNDEF) }
+  VALUES ?nameContains { UNDEF }
+  {
+    VALUES ?zone { UNDEF }
+    VALUES ?stepFree { UNDEF }
+    BIND("stations" AS ?collectionId)
+    ?feature a :Station ;
+             :name ?name ;
+             :zone ?zone ;
+             :stepFree ?stepFree ;
+             geo:hasGeometry/geo:asWKT ?geometry .
+  } UNION {
+    BIND("lines" AS ?collectionId)
+    ?feature a :Line ;
+             :name ?name ;
+             :colour ?colour ;
+             :opened ?opened ;
+             :route/geo:asWKT ?geometry .
+  }
+  BIND(STRAFTER(STR(?feature), STR(:)) AS ?featureId)
+  FILTER(!BOUND(?nameContains) || CONTAINS(LCASE(?name), LCASE(?nameContains)))
+  BIND(STRDT(CONCAT("POLYGON((", STR(?minx), " ", STR(?miny), ", ", STR(?maxx), " ", STR(?miny), ", ", STR(?maxx), " ", STR(?maxy), ", ", STR(?minx), " ", STR(?maxy), ", ", STR(?minx), " ", STR(?miny), "))"), geo:wktLiteral) AS ?box)
+  FILTER(!BOUND(?minx) || geof:sfIntersects(?geometry, ?box))
+}
+ORDER BY ?feature
+LIMIT 0001
+OFFSET 0002

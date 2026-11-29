@@ -103,6 +103,7 @@ export function installBrowserApi(assetBase: string, baseUrl: string, options: {
       duckdbBaseUrl: options.duckdbBaseUrl,
       persist: true,
       reset,
+      apiBaseUrl: root,
     });
   }
 
