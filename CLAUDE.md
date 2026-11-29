@@ -59,6 +59,43 @@ Text that is allowed on the screen:
 Put explanation and rationale in the design document or the pull request,
 next to the mock. Never put it inside the mocked screen.
 
+## Checks before you show a screen
+
+Do these checks before you show a new or changed screen in `packages/web`,
+or a mock of one.
+
+1. Name the existing screen that is closest to the new one. Use its
+   patterns: inspector tabs, control widths, line links, copy feedback and
+   label style. List each difference, and its reason, in the pull request.
+2. Give each tab and section a fixed name. The name does not change when
+   the selection changes.
+3. Read each label and tooltip for a second meaning. Name what the value
+   applies to: "Max page size", "Property IRI". A tooltip that says
+   "Optional" says what can be left out, and what happens then.
+4. Show each state with design: present or missing, required or optional,
+   input or output. Use an icon, a font weight, a colour or a group.
+5. Where the screen shows names or settings read from a query, show the
+   query text too. Link each name to the line that declares or returns it.
+6. Show the data a query returns only when the user asks for it, with a
+   Run button. Show when it ran.
+7. Put short items, such as variable names, in columns when the panel has
+   room. Make a control for a short value, such as a version, narrow.
+8. Before you add or remove a feature that a standard defines, read the
+   standard. Give the section in the pull request.
+9. Take a screenshot of each state of the screen: each selection, the
+   empty states and a narrow panel. Check each screenshot against this
+   list. Send the screenshots to the reviewer together, in one round.
+10. Run the whole `packages/web` unit suite (`pnpm vitest run` in
+    `packages/web`) before you push. Tests such as `styledClasses` and
+    `designSystem` check the CSS of every component.
+
+## One owner for each pull request
+
+The session that opened a pull request makes every change to its branch.
+Another session that sees feedback on that work, such as a session that
+serves a local demo, sends the feedback to the owner. It does not change
+the branch or make its own copy of the change.
+
 ## Comments in query and rule text
 
 These rules apply to the text of every seeded or example query, rule set,

@@ -27,6 +27,7 @@ import { useEntityLastOpened, useEntityPins } from './useEntityPins';
 import { useSettings } from './useSettings';
 import type { EntityListSortKey } from '../lib/entityListSort';
 import { tagFilterParams, type TagFilter } from '../lib/tagFilter';
+import type { LoadStatus } from '../lib/loadState';
 
 /**
  * How many rows each tag heading loads before its "Show more". Every heading
@@ -36,7 +37,7 @@ export const HEADING_ROWS = 10;
 
 /** The kinds whose rail loads a page at a time. */
 export const RAIL_PAGED_KINDS: readonly PagedKind[] = [
-  'query', 'queryGroup', 'ruleSet', 'benchmark', 'dataGraph', 'tupleSet', 'argumentSet',
+  'query', 'queryGroup', 'ruleSet', 'benchmark', 'dataGraph', 'tupleSet', 'argumentSet', 'ogcService',
 ];
 
 /** The API's entity type for each paged kind that can carry tags. */
@@ -301,6 +302,13 @@ export function useRailPaging(options: {
     search.value = text;
   }
 
+  /** Ready once the rows answer for this section and library. See `lib/loadState.ts`. */
+  const status = computed<LoadStatus>(() => {
+    if (heldScope.value === scope.value) return 'ready';
+    if (main.error.value) return 'error';
+    return main.loading.value ? 'loading' : 'idle';
+  });
+
   /** Every row loaded, each once. */
   const rows = computed<PagedEntity[]>(() => {
     if (heldScope.value !== scope.value) return [];
@@ -365,6 +373,7 @@ export function useRailPaging(options: {
     hasMore: main.hasMore,
     loading: main.loading,
     error: main.error,
+    status,
     tagTotals,
     tagRowIds,
     /** Per tag id, how many rows of the kind carry it in the library. For the tag menu. */

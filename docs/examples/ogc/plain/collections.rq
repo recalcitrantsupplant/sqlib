@@ -1,0 +1,10 @@
+SELECT ?collectionId ?title ?description ?minx ?miny ?maxx ?maxy WHERE {
+  VALUES ?collectionId { UNDEF }
+  VALUES (?collectionId ?title ?description) {
+    ("buildings" "Buildings" "Building footprints, filtered by bbox, survey date and name.")
+  }
+  BIND(115 AS ?minx)
+  BIND(-35 AS ?miny)
+  BIND(154 AS ?maxx)
+  BIND(-12 AS ?maxy)
+}

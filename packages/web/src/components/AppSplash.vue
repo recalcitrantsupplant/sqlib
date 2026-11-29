@@ -18,7 +18,8 @@
       <header class="cold-open">
         <h1 class="wordmark">SQLIB</h1>
         <p class="standfirst">
-          <template v-if="activeLibraryName">
+          <span v-if="isPending(inventoryStatus)" class="standfirst-pending" aria-busy="true" />
+          <template v-else-if="activeLibraryName">
             {{ activeLibraryName }} · {{ totalItems }} {{ totalItems === 1 ? 'item' : 'items' }} ·
             <button
               type="button"
@@ -56,7 +57,7 @@
           label="Libraries"
           :title="librariesTitle"
           :icon="Library"
-          :count="libraries.length"
+          :count="isPending(librariesStatus) ? undefined : libraries.length"
           family="axis"
           to
           data-testid="splash-libraries"
@@ -147,7 +148,7 @@
         </button>
       </section>
 
-      <SplashActivityLog :entries="activity" @open="openEntity" />
+      <SplashActivityLog :entries="activity" :status="inventoryStatus" @open="openEntity" />
 
       <!--
         The library's default backend, editable where the library is: the strip
@@ -263,6 +264,7 @@ import { useTestsStore } from '../composables/useTestsStore';
 import { isInLibrary } from '../composables/useEntityKinds';
 import { useApiClient } from '@/composables/useApiClient';
 import type { ListSection } from '../lib/sections';
+import { combineStatus, isPending } from '../lib/loadState';
 
 const emit = defineEmits<{
   (e: 'select', section: RailSection): void;
@@ -280,10 +282,12 @@ function manageLibrary(id: string) {
 }
 
 const { isEnabled } = useFeatureFlags();
-const { libraries, activeLibraryId, activeLibraryName, switchLibrary, ensureLoaded } = useActiveLibrary();
+const { libraries, librariesStatus, activeLibraryId, activeLibraryName, switchLibrary, ensureLoaded } = useActiveLibrary();
 const { isReadOnly, ensureLoaded: ensureDeploymentMode } = useDeploymentMode();
 const { openPalette } = useCommandPalette();
-const { counts, totalItems, activity, load: loadInventory } = useLibraryInventory(activeLibraryId);
+const { counts, totalItems, activity, status: countsStatus, load: loadInventory } = useLibraryInventory(activeLibraryId);
+/** The library and what it holds. Until both answer, counts and the log are placeholders. */
+const inventoryStatus = computed(() => combineStatus(librariesStatus.value, countsStatus.value));
 const backendsStore = useBackendsStore();
 const librariesStore = useLibrariesStore();
 const { healthFor, loadProbes } = useBackendProbes();
@@ -312,7 +316,7 @@ const librariesTitle = computed(() =>
  * contents.
  */
 const CARD_ORDER: RailSection[] = [
-  'notebooks', 'queries', 'queryGroups', 'rules', 'etl',
+  'notebooks', 'queries', 'queryGroups', 'ogcServices', 'rules', 'etl',
   'backends', 'dataGraphs', 'tupleSets', 'argumentSets',
   'tests', 'benchmarks',
 ];
@@ -323,6 +327,7 @@ const FAMILY_OF: Record<RailSection, 'definition' | 'input' | 'evidence' | 'axis
   queryGroups: 'definition',
   rules: 'definition',
   etl: 'definition',
+  ogcServices: 'definition',
   mcp: 'definition',
   backends: 'axis',
   access: 'axis',
@@ -338,7 +343,7 @@ const FAMILY_OF: Record<RailSection, 'definition' | 'input' | 'evidence' | 'axis
  * not count them. A failed list leaves the card without a number.
  */
 const apiClient = useApiClient();
-const notebookCount = ref<number | null>(null);
+const notebookCount = ref<number | null | undefined>(undefined);
 
 async function loadNotebookCount() {
   const library = activeLibraryId.value;
@@ -346,6 +351,7 @@ async function loadNotebookCount() {
     notebookCount.value = null;
     return;
   }
+  notebookCount.value = undefined;
   try {
     const notebooks = await apiClient.listNotebooks({ library });
     if (activeLibraryId.value === library) notebookCount.value = notebooks.length;
@@ -367,7 +373,7 @@ const cards = computed(() =>
       title: enabled ? entry.title : `${entry.title} — not enabled in this deployment`,
       icon: entry.icon,
       family: FAMILY_OF[section],
-      count: enabled ? count : null,
+      count: !enabled ? null : isPending(inventoryStatus.value) ? undefined : count,
       enabled,
     };
   }),
@@ -570,6 +576,15 @@ onMounted(() => {
   color: var(--ink-muted);
   font-size: var(--text-body-lg);
   text-align: center;
+}
+
+.standfirst-pending {
+  display: inline-block;
+  width: 18ch;
+  height: 0.9em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  opacity: 0.6;
 }
 
 .standfirst-action {

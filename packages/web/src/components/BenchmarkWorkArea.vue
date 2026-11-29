@@ -115,6 +115,10 @@ import {
   type RequestRow,
   type SubjectKind,
 } from '@/lib/benchmarkPlan';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 const props = defineProps<{
   experimentId?: string | null;
@@ -646,10 +650,15 @@ watch(
      */
     clearRunSelection();
     store.clearRuns();
-    if (!id || isScratch.value) return;
+    if (!id || isScratch.value) {
+      recordPane.cancel();
+      return;
+    }
     try {
-      await loadReferenceData();
-      await loadExperimentContext(id);
+      await recordPane.track(id, (async () => {
+        await loadReferenceData();
+        await loadExperimentContext(id);
+      })());
     } catch (error: unknown) {
       console.error('[BenchmarkWorkArea] Failed to open experiment:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to open experiment');

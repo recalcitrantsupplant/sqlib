@@ -45,6 +45,7 @@ export function useRuleSetsStore() {
   return {
     ruleSets: entities.items,
     loading: entities.loading,
+    status: entities.status,
     error: entities.error,
     concurrency: entities.concurrency,
     fetchRuleSets: entities.load,

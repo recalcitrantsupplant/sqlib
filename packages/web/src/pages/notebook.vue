@@ -19,6 +19,7 @@
       item-noun="notebook"
       item-noun-plural="notebooks"
       :saved="documents.saved.value"
+      :status="documents.status.value"
       :scratch="scratchRecords"
       :selection="sidebarSelection"
       :supports-saved="true"
@@ -37,7 +38,10 @@
       and what it has produced — and a rail that appears once you have enough
       cells is a rail you learn about by accident.
     -->
-    <main class="page">
+    <main v-if="!landed" class="page" data-testid="notebook-pending">
+      <LoadingRows size="md" :rows="6" />
+    </main>
+    <main v-else class="page">
       <!--
         The same bar every other work area opens with: the name, the scratch,
         version and unsaved chips, Discard and Save vN. The name and Delete
@@ -126,7 +130,6 @@
         <span>{{ nb.notebook.value.cells.length }} cells</span>
         <span>floating · tracks current versions</span>
         <span v-if="documents.savedAt.value && (documents.openKind.value === 'scratch' || documents.editCount.value > 0)" data-testid="notebook-saved-note">edits kept in this browser</span>
-        <span v-if="nb.loading.value">loading the library…</span>
       </div>
 
       <p v-if="notice" class="notice notice--error" data-testid="notebook-notice">{{ notice }}</p>
@@ -188,6 +191,7 @@
                   :cell="cell"
                   :index="index + 1"
                   :target="nb.targetFor(cell)"
+                  :target-pending="nb.lookupTarget(cell).state === 'pending'"
                   :state="nb.stateFor(cell.id)"
                   :value="nb.values.value[cell.out] ?? null"
                   :value-options="valueOptionsAbove(index)"
@@ -410,6 +414,7 @@ import { Download, FileText, GripVertical, PanelLeft, Scale, Search, Upload, Wor
 import { defineArgsElement } from '@sparql-query-lib/runtime/args-element';
 import AppNavRail from '../components/AppNavRail.vue';
 import EntityListSidebar, { type SidebarEntity, type SidebarSelection } from '../components/EntityListSidebar.vue';
+import LoadingRows from '../components/shared/LoadingRows.vue';
 import SaveAsTestDialog from '../components/notebook/SaveAsTestDialog.vue';
 import NotebookRail from '../components/notebook/NotebookRail.vue';
 import NotebookValuesPanel from '../components/notebook/NotebookValuesPanel.vue';
@@ -503,6 +508,9 @@ const backendOptions = computed(() => {
   for (const backend of backendsStore.backends.value) options.set(backend.id, backend.name);
   return [...options].map(([value, label]) => ({ value, label }));
 });
+/** False until the first notebook to show has been chosen and opened. */
+const landed = ref(false);
+
 const documents = useNotebookDocuments(libraryId, {
   current: () => nb.notebook.value,
   show: (notebook) => nb.setNotebook(notebook),
@@ -1075,18 +1083,23 @@ onMounted(async () => {
    * restoring into a document that watcher is about to replace.
    */
   await nextTick();
-  await documents.loadSaved();
-  /*
-   * A linked notebook first. Otherwise land on the scratch notebook last
-   * written, or the first saved one, rather than on an empty one somebody
-   * then has to find their work from.
-   */
-  const requested = requestedNotebookId;
-  const scratch = documents.documents.value[0];
-  const firstSaved = documents.saved.value[0];
-  if (requested) await openSavedDocument(requested);
-  else if (scratch) openDocument(scratch.id);
-  else if (firstSaved) await openSavedDocument(firstSaved.id);
+  try {
+    await documents.loadSaved();
+    /*
+     * A linked notebook first. Otherwise land on the scratch notebook last
+     * written, or the first saved one, rather than on an empty one somebody
+     * then has to find their work from.
+     */
+    const requested = requestedNotebookId;
+    const scratch = documents.documents.value[0];
+    const firstSaved = documents.saved.value[0];
+    if (requested) await openSavedDocument(requested);
+    else if (scratch) openDocument(scratch.id);
+    else if (firstSaved) await openSavedDocument(firstSaved.id);
+  } finally {
+    // Until here the document is the empty one the composable starts with.
+    landed.value = true;
+  }
   await nb.load();
 });
 
