@@ -32,7 +32,7 @@
         <Plus :size="14" />
       </button>
       <div class="rail-spine">
-        <span class="rail-count">{{ backends.length }}</span>
+        <span v-if="!loading || backends.length > 0" class="rail-count">{{ backends.length }}</span>
         <span class="rail-label">Backends</span>
       </div>
     </template>
@@ -50,7 +50,7 @@
       </button>
       <Server :size="13" class="header-icon" />
       <span class="header-name">Backends</span>
-      <span class="header-count" data-testid="backend-count">{{ backends.length }}</span>
+      <span v-if="!loading || backends.length > 0" class="header-count" data-testid="backend-count">{{ backends.length }}</span>
       <button
         class="add-button"
         title="New backend"
@@ -99,7 +99,7 @@
         </button>
       </div>
 
-      <InlineNote v-if="loading && backends.length === 0" class="list-message">Loading backends…</InlineNote>
+      <LoadingRows v-if="loading && backends.length === 0" :rows="4" />
       <InlineNote v-else-if="error" tone="danger" class="list-message">{{ error }}</InlineNote>
       <InlineNote v-else-if="backends.length === 0 && !draft" class="list-message">
         No backends yet. Add one with +.
@@ -211,6 +211,7 @@ import { useEntityLastOpened, useEntityPins } from '../composables/useEntityPins
 import { usePrincipalNames } from '../composables/usePrincipalNames';
 import { sortEntities, type EntityListSort, type EntityListSortKey } from '../lib/entityListSort';
 import { formatCompactAge } from '../lib/time';
+import LoadingRows from './shared/LoadingRows.vue';
 
 /**
  * The backends list — the same sidebar shape as queries, groups and rule sets,

@@ -214,6 +214,7 @@ export function useQueryGroupsStore() {
   return {
     queryGroups,
     loading,
+    status: entities.status,
     error,
     concurrency: entities.concurrency,
     versions: state.versions,

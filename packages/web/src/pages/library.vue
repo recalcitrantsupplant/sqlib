@@ -12,12 +12,15 @@
 
       <TabStrip v-model="tab" :tabs="tabs" group-label="Library" variant="pane" />
 
-      <div v-if="!libraryId" class="body"><p class="muted">No library.</p></div>
+      <LoadingRows v-if="isPending(librariesStatus)" size="md" />
+
+      <div v-else-if="!libraryId" class="body"><p class="muted">No library.</p></div>
 
       <div v-else-if="tab === 'environments'" class="env-tab">
         <p v-if="envs.loadError.value || chainError" class="error env-error" data-testid="chain-error">{{ envs.loadError.value ?? chainError }}</p>
-        <div v-if="envs.environments.value.length === 0" class="body">
-          <EnvironmentSetup v-if="!envs.loading.value" :can-control="canControl" :busy="busy" @setup="setUp" />
+        <LoadingRows v-if="isPending(envs.status.value)" size="md" />
+        <div v-else-if="envs.environments.value.length === 0" class="body">
+          <EnvironmentSetup v-if="envs.status.value === 'ready'" :can-control="canControl" :busy="busy" @setup="setUp" />
         </div>
         <div v-else class="env-split">
           <EnvironmentList
@@ -67,7 +70,8 @@
       <div v-else class="body">
         <section v-if="tab === 'overview'" class="overview" data-testid="library-overview">
           <p v-if="library?.description" class="description">{{ library.description }}</p>
-          <dl class="facts">
+          <LoadingRows v-if="isPending(envs.status.value)" :rows="4" />
+          <dl v-else class="facts">
             <dt>Queries</dt><dd>{{ countOf('Query') }}</dd>
             <dt>Groups</dt><dd>{{ countOf('QueryGroup') }}</dd>
             <dt>Rule sets</dt><dd>{{ countOf('RuleSet') }}</dd>
@@ -172,6 +176,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useActiveLibrary } from '@/composables/useActiveLibrary';
+import LoadingRows from '@/components/shared/LoadingRows.vue';
+import { isPending } from '@/lib/loadState';
 import { useApiClient } from '@/composables/useApiClient';
 import { useAuth } from '@/composables/useAuth';
 import { useDeploymentMode } from '@/composables/useDeploymentMode';
@@ -187,7 +193,7 @@ const router = useRouter();
 const api = useApiClient();
 const auth = useAuth();
 const { isReadOnly } = useDeploymentMode();
-const { activeLibraryId, activeLibrary, setActiveLibrary } = useActiveLibrary();
+const { activeLibraryId, activeLibrary, librariesStatus, setActiveLibrary } = useActiveLibrary();
 
 const libraryId = computed(() => activeLibraryId.value);
 const library = computed(() => activeLibrary.value);
@@ -208,7 +214,7 @@ function canPromote(environment: string): boolean {
 
 const tabs = computed(() => [
   { value: 'overview', label: 'Overview', testId: 'library-tab-overview' },
-  { value: 'environments', label: 'Environments', count: envs.environments.value.length, testId: 'library-tab-environments' },
+  { value: 'environments', label: 'Environments', count: envs.status.value === 'ready' ? envs.environments.value.length : undefined, testId: 'library-tab-environments' },
   { value: 'activity', label: 'Activity', testId: 'library-tab-activity' },
   ...(showsAccess.value ? [{ value: 'access', label: 'Access', testId: 'library-tab-access' }] : []),
 ]);

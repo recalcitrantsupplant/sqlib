@@ -66,6 +66,8 @@ const props = withDefaults(defineProps<{
   tuplesEnabled?: boolean;
   tupleSetOptions: TupleSetOption[];
   dataGraphOptions: DataGraphOption[];
+  /** `dataGraphOptions` has not answered yet, so a saved pick has no name yet. */
+  dataGraphOptionsPending?: boolean;
   /** Rows the saved tuple set holds, rendered as `TUPLE(…)` — read-only. */
   savedTuplePreview: string;
   /** Triples the saved data graph holds — read-only, and lazily fetched. */
@@ -226,7 +228,11 @@ const tupleCount = computed(() => {
 });
 
 const dataCount = computed(() => {
-  if (dataSource.value === 'saved') return selectedDataGraph.value?.detail ?? 'nothing selected';
+  if (dataSource.value === 'saved') {
+    // A pick that names a version not in the options is not "nothing selected".
+    if (selectedDataGraph.value) return selectedDataGraph.value.detail;
+    return props.dataGraphOptionsPending || dataGraphVersionId.value ? '' : 'nothing selected';
+  }
   const lines = countLine(dataGraphInline.value);
   return `${lines} ${lines === 1 ? 'line' : 'lines'}`;
 });

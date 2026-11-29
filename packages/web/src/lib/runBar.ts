@@ -21,6 +21,8 @@ export interface RunBarPick {
   /** Draw `emptyLabel` in italic instead of `value`. */
   empty?: boolean;
   emptyLabel?: string;
+  /** The value is still loading: draw a placeholder bar, never `emptyLabel`. */
+  pending?: boolean;
   icon?: PickIcon;
   title?: string;
   disabled?: boolean;

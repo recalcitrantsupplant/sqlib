@@ -549,6 +549,10 @@ import { useEtlJobsStore, type EtlJobVersion } from '../composables/useEtlJobsSt
 import { rdfSyntaxHighlighting } from '../lib/codemirrorHighlight';
 import { mergeColumnMappings, toMappingRow } from '../lib/etlColumnMappings';
 import { NO_STAMPS, stampsOf, type EntityStamps } from '../lib/entityStamps';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 const config = useRuntimeConfig();
 
@@ -1087,8 +1091,12 @@ watch(
     // being opened; letting it fire would write the old body under the new id.
     cancelDraftSave();
     savedBody.value = '';
-    if (!id) return;
-    void loadEtlJob(id).then(() => loadRecordedExecution(id));
+    if (!id) {
+      recordPane.cancel();
+      return;
+    }
+    // The recorded run opens the Results tab, so the pipeline counts as loaded once it is in.
+    void recordPane.track(id, loadEtlJob(id).then(() => loadRecordedExecution(id)));
   },
   { immediate: true },
 );

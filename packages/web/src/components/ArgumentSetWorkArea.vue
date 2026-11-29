@@ -295,6 +295,10 @@ import type {
   ArgumentSetDraftBody,
   ArgumentTupleBinding,
 } from '@/types/argument-sets';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 const props = defineProps<{
   argumentSetId?: string | null;
@@ -860,7 +864,8 @@ async function removeSet() {
 }
 
 onMounted(() => {
-  if (setId.value) void load();
+  const id = setId.value;
+  if (id) void recordPane.track(id, load());
 });
 
 watch(() => props.argumentSetId, (next) => {
@@ -874,9 +879,10 @@ watch(() => props.argumentSetId, (next) => {
   setId.value = next ?? null;
   saveError.value = null;
   if (next) {
-    void load();
+    void recordPane.track(next, load());
     return;
   }
+  recordPane.cancel();
   loadSequence += 1;
   clearRecord();
 });

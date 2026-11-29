@@ -70,7 +70,8 @@
         >
           <component :is="iconFor(pick.icon)" v-if="pick.icon" :size="11" class="pick-icon" />
           <span v-if="pick.kind" class="pick-kind">{{ pick.kind }}</span>
-          <span class="pick-value">{{ pick.empty ? (pick.emptyLabel ?? 'none') : pick.value }}</span>
+          <span v-if="pick.pending" class="pick-value pick-value--pending" aria-busy="true" />
+          <span v-else class="pick-value">{{ pick.empty ? (pick.emptyLabel ?? 'none') : pick.value }}</span>
           <ChevronDown v-if="!pick.inert" :size="11" class="pick-chevron" />
         </button>
       </span>
@@ -103,7 +104,8 @@
         >
           <component :is="iconFor(pick.icon)" v-if="pick.icon" :size="11" class="pick-icon" />
           <span v-if="pick.kind" class="pick-kind">{{ pick.kind }}</span>
-          <span class="pick-value">{{ pick.empty ? (pick.emptyLabel ?? 'none') : pick.value }}</span>
+          <span v-if="pick.pending" class="pick-value pick-value--pending" aria-busy="true" />
+          <span v-else class="pick-value">{{ pick.empty ? (pick.emptyLabel ?? 'none') : pick.value }}</span>
           <ChevronDown v-if="!pick.inert" :size="11" class="pick-chevron" />
         </button>
         <span
@@ -409,6 +411,15 @@ const labelOf = (choice: RunBarChoice) =>
 </script>
 
 <style scoped>
+.pick-value--pending {
+  display: inline-block;
+  width: 6ch;
+  height: 0.8em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  opacity: 0.6;
+}
+
 .run-bar {
   display: flex;
   flex-shrink: 0;
