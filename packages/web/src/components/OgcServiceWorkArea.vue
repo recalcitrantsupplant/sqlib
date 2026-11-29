@@ -264,7 +264,7 @@
               />
             </section>
 
-            <section v-if="selectedQueryVersion" class="editor-group run-group" data-testid="ogc-slot-run">
+            <section v-if="selectedQueryVersion" class="editor-group" data-testid="ogc-slot-run">
               <form class="run-row" @submit.prevent="runSlot">
                 <label v-for="name in runInputs" :key="name" class="run-field">
                   <span class="mono">?{{ name }}</span>
