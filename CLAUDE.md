@@ -59,6 +59,46 @@ Text that is allowed on the screen:
 Put explanation and rationale in the design document or the pull request,
 next to the mock. Never put it inside the mocked screen.
 
+## Building a screen in the web app
+
+These rules apply when you add a screen to `packages/web`, or add a panel or
+control to an existing one.
+
+Before you build, name the existing screen closest to the new one. Match
+its patterns:
+
+- Inspector tabs, their names and their order.
+- Control widths. A version select is as narrow as on other screens: use
+  `var(--grid-3)`, as the ETL template picker and the Page size field do.
+- Copy feedback. `CopyButton` shows a check on the button. Copying an
+  entity ID shows a toast.
+- Label style.
+
+List each difference from that screen in the pull request, with its reason.
+
+Follow these rules on every screen:
+
+- Inspector tabs have fixed names. Details is the first tab. A tab that
+  shows the selected item is named for its content ("Configuration"). Its
+  name does not change with the selection.
+- Where a screen refers to a query, it shows the query text. Use `CodePeek`.
+- A label or tooltip names the thing that a value sets. Write "Property IRI"
+  and "Value", not "IRI" and "Kind". Write "Max page size", not "Max".
+- "Optional" or "Required" says which thing is optional or required. For
+  example, write "The query need not declare this", not "Optional" next to a
+  value that every request has.
+- Required and optional items look different. Use colour, not only text.
+- Lists of short items, such as variable names, go in two columns when the
+  panel is wide enough. They stack when it is narrow.
+- A line number points to the line that gives a name its role: the SELECT
+  clause for an output, and the `VALUES` clause for an input.
+- Before you add or remove a feature that a standard defines, such as an OGC
+  API route, read the standard. Cite the requirement in the pull request.
+
+Before you ask for a review, take a screenshot of each state of the screen:
+each selection, the empty states, and a narrow panel. Check the screenshots
+against these rules. Then send the reviewer all of the screenshots together.
+
 ## Comments in query and rule text
 
 These rules apply to the text of every seeded or example query, rule set,
