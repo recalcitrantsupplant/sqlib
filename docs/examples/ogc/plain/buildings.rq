@@ -1,6 +1,6 @@
 PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 PREFIX ex:  <https://example.org/ns#>
-SELECT ?featureId ?feature ?geometry ?name ?height WHERE {
+SELECT ?featureId ?geometry ?name ?height WHERE {
   VALUES ?collectionId { UNDEF }
   VALUES (?minx ?miny ?maxx ?maxy) { (UNDEF UNDEF UNDEF UNDEF) }
   VALUES (?datetimeStart ?datetimeEnd) { (UNDEF UNDEF) }

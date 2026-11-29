@@ -70,7 +70,7 @@ service does not offer: an items query without `?minx` has no `bbox` filter.
 | --- | --- | --- |
 | `?collectionId` | alone in a `VALUES` clause | The collection of the request |
 | `?featureId` | output. In the item query, also alone in a `VALUES` clause | The feature id in URLs, as a string |
-| `?feature` | output | The feature IRI. When the query returns it, it is the feature's `id` |
+| `?feature` | output | The feature IRI. When the query returns it, it is the feature's `id`. A client that fetches `items/{id}` with that IRI then gets 404, so the OGC test suite fails its feature check |
 | `?geometry` | output | A `geo:wktLiteral` or `geo:geoJSONLiteral`. Without it, features have `"geometry": null` |
 | `?minx ?miny ?maxx ?maxy` | one `VALUES` clause | `bbox`, in CRS84 |
 | `?datetimeStart ?datetimeEnd` | one `VALUES` clause | `datetime`. Either can be unbound |
