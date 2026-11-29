@@ -3,33 +3,35 @@
     <SectionLabel as="h2" class="log-heading">
       Activity
       <span class="log-rule" />
-      <span class="log-count">{{ countLabel }}</span>
+      <span v-if="!isPending(status)" class="log-count">{{ countLabel }}</span>
     </SectionLabel>
 
-    <EmptyState
-      v-if="entries.length === 0"
-      size="sm"
-      title="Nothing has been written yet"
-      description="Queries, groups, rule sets and everything beside them appear here as they are created and edited."
-    />
-
-    <ul v-else class="rows">
-      <li v-for="entry in entries" :key="entry.id" class="row">
-        <span class="row-when" :title="entry.at">{{ age(entry.at) }}</span>
-        <span class="row-verb" :class="`row-verb--${entry.verb}`">{{ entry.verb }}</span>
-        <button
-          type="button"
-          class="row-what"
-          :title="`Open ${entry.name}`"
-          :data-testid="`splash-activity-open-${entry.id}`"
-          @click="emit('open', entry)"
-        >
-          {{ entry.name }}
-        </button>
-        <span v-if="entry.version !== null" class="row-version">v{{ entry.version }}</span>
-        <span class="row-kind">{{ kindOf(entry) }}</span>
-      </li>
-    </ul>
+    <Loadable :status="status" :empty="entries.length === 0" :rows="4">
+      <template #empty>
+        <EmptyState
+          size="sm"
+          title="Nothing has been written yet"
+          description="Queries, groups, rule sets and everything beside them appear here as they are created and edited."
+        />
+      </template>
+      <ul class="rows">
+        <li v-for="entry in entries" :key="entry.id" class="row">
+          <span class="row-when" :title="entry.at">{{ age(entry.at) }}</span>
+          <span class="row-verb" :class="`row-verb--${entry.verb}`">{{ entry.verb }}</span>
+          <button
+            type="button"
+            class="row-what"
+            :title="`Open ${entry.name}`"
+            :data-testid="`splash-activity-open-${entry.id}`"
+            @click="emit('open', entry)"
+          >
+            {{ entry.name }}
+          </button>
+          <span v-if="entry.version !== null" class="row-version">v{{ entry.version }}</span>
+          <span class="row-kind">{{ kindOf(entry) }}</span>
+        </li>
+      </ul>
+    </Loadable>
   </section>
 </template>
 
@@ -51,11 +53,13 @@
 import { computed } from 'vue';
 import SectionLabel from '../shared/SectionLabel.vue';
 import EmptyState from '../shared/EmptyState.vue';
+import Loadable from '../shared/Loadable.vue';
+import { isPending, type LoadStatus } from '../../lib/loadState';
 import { formatCompactAge } from '../../lib/time';
 import { SECTION_DEFINITIONS } from '../../lib/sections';
 import type { ActivityEntry } from '../../composables/useLibraryInventory';
 
-const props = defineProps<{ entries: ActivityEntry[] }>();
+const props = withDefaults(defineProps<{ entries: ActivityEntry[]; status?: LoadStatus }>(), { status: 'ready' });
 
 const emit = defineEmits<{ (e: 'open', entry: ActivityEntry): void }>();
 

@@ -17,12 +17,15 @@ import type { TupleSet } from '@sparql-query-lib/contracts';
 import { useApiClient, type TupleSetVersion } from './useApiClient.js';
 import type { SuggestedColumnType, TupleSourceFormat } from '../types/tuple-sets';
 import type { TupleSetReference } from '../types/argument-sets';
+import { statusOf, type LoadStatus } from '../lib/loadState';
 
 type TupleSetsState = {
   tupleSets: TupleSet[];
   versionsBySet: Record<string, TupleSetVersion[]>;
   loading: boolean;
   error: string | null;
+  /** True once a load has returned the server's list. */
+  loaded: boolean;
   concurrency: Record<string, string | null>;
 };
 
@@ -31,6 +34,7 @@ const state = reactive<TupleSetsState>({
   versionsBySet: {},
   loading: false,
   error: null,
+  loaded: false,
   concurrency: {},
 });
 
@@ -46,6 +50,7 @@ export function useTupleSetsStore() {
     state.error = null;
     try {
       state.tupleSets = await apiClient.listTupleSets(filter);
+      state.loaded = true;
     } catch (err: unknown) {
       state.error = err instanceof Error ? err.message : 'Failed to load tuple sets';
       state.tupleSets = [];
@@ -284,6 +289,8 @@ export function useTupleSetsStore() {
   return {
     tupleSets,
     loading,
+    /** See `lib/loadState.ts`. */
+    status: computed<LoadStatus>(() => statusOf(state)),
     error,
     loadTupleSets,
     versionsFor,

@@ -304,6 +304,10 @@ import {
   type TupleSourceFormat,
 } from '@/types/tuple-sets';
 import type { SparqlBinding } from '@/types/argument-sets';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 /**
  * How the rows are being entered.
@@ -1294,7 +1298,8 @@ async function load(id: string) {
 
 onMounted(() => {
   void loadServerLimits();
-  if (props.tupleSetId) void load(props.tupleSetId);
+  const id = props.tupleSetId;
+  if (id) void recordPane.track(id, load(id));
 });
 
 watch(
@@ -1309,9 +1314,10 @@ watch(
     // A saved set swaps in place: the one on screen stays until `load`
     // replaces all of it at once. Only leaving every set empties it.
     if (next) {
-      void load(next);
+      void recordPane.track(next, load(next));
       return;
     }
+    recordPane.cancel();
     loadSequence += 1;
     clearRecord();
   },

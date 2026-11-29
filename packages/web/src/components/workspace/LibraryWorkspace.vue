@@ -18,7 +18,7 @@
       :selected-id="backendDraft ? null : selectedBackendId"
       :draft="backendDraft"
       :draft-name="backendDraftName"
-      :loading="backendsStore.loading.value"
+      :loading="isPending(backendsStore.status.value)"
       :error="backendsStore.error.value"
       @select="handleSelectBackend"
       @discard-draft="backendDraft = false"
@@ -37,6 +37,7 @@
       :key="flatSidebar.section"
       :section="flatSidebar.section"
       :saved="flatSidebar.saved"
+      :status="sidebarStatus"
       :scratch="flatSidebar.scratch"
       :selection="sidebarSelection"
       :section-label="flatSidebar.label"
@@ -169,6 +170,7 @@
         the old library's record nor the empty state shows for a moment.
       -->
       <div v-else-if="libraryLanding && activeListSection" class="content-placeholder" data-testid="library-landing" />
+      <div v-else-if="sectionOverview && isPending(sidebarStatus)" class="content-placeholder" data-testid="section-pending" />
       <div v-else-if="sectionOverview" class="content-placeholder" data-testid="section-overview">
         <EmptyState
           :title="`No ${sectionOverview.noun} open`"
@@ -199,13 +201,14 @@
         how the pane is keyed, and which of its events mean saved, deleted or
         could not be read. A scratch record opens in its section's work area.
       -->
-      <component
-        :is="workAreaPaneView.component"
-        v-else-if="workAreaPaneView"
-        :key="workAreaPaneView.key"
-        v-bind="workAreaPaneView.props"
-        v-on="workAreaPaneView.on"
-      />
+      <div v-else-if="workAreaPaneView" class="pane-host" :class="{ 'pane-pending': paneCovered }">
+        <component
+          :is="workAreaPaneView.component"
+          :key="workAreaPaneView.key"
+          v-bind="workAreaPaneView.props"
+          v-on="workAreaPaneView.on"
+        />
+      </div>
       <div
         v-else-if="selectedItemType && !isItemFeatureEnabled(selectedItemType)"
         class="content-placeholder"
@@ -227,6 +230,9 @@
         @edit-library="handleEditLibraryRequest"
         @delete-library="handleDeleteLibraryRequest"
       />
+      <div v-if="paneCovered" class="pane-cover" data-testid="record-pending">
+        <LoadingRows size="md" :rows="8" />
+      </div>
     </main>
 
     <AddLibraryDialog
@@ -274,7 +280,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, nextTick } from 'vue';
+import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from '#imports';
 import { CircleCheck, ListChecks, Play, Plus } from '@lucide/vue';
 import AppNavRail from '../AppNavRail.vue';
@@ -364,6 +370,9 @@ import {
 } from '../../lib/shareLink';
 import { setLastBackend } from '../../lib/backendDefaults';
 import { isRailPaged, useRailPaging } from '../../composables/useRailPaging';
+import { combineStatus, isPending, type LoadStatus } from '../../lib/loadState';
+import { provideRecordPane } from '../../composables/useRecordPane';
+import LoadingRows from '../shared/LoadingRows.vue';
 import type { ArgumentScalarBinding, ArgumentTupleBinding } from '../../types/argument-sets';
 
 interface QueryCreationRequest {
@@ -388,7 +397,7 @@ type ItemType = SectionItemType | 'scratch';
 const librariesStore = useLibrariesStore();
 const backendsStore = useBackendsStore();
 const queriesStore = useQueriesStore();
-const { entitiesOfKind, loadKind: loadEntityKind } = useEntityKinds();
+const { entitiesOfKind, statusOfKind, loadKind: loadEntityKind } = useEntityKinds();
 const { isEnabled: isFeatureEnabled, labelFor } = useFeatureFlags();
 const deployment = useDeploymentMode();
 const queriesEnabled = computed(() => isFeatureEnabled('queries'));
@@ -601,6 +610,7 @@ const {
   activeLibraryId,
   activeLibraryName,
   libraries: switchableLibraries,
+  librariesStatus,
   setActiveLibrary,
   ensureLoaded: ensureLibrariesLoaded,
 } = useActiveLibrary();
@@ -912,6 +922,20 @@ const rail = useRailPaging({
   kind: railKind,
   library: railLibrary,
   tags: libraryTags,
+});
+
+/**
+ * Whether the open section's list has answered. Until it has, the list shows
+ * placeholder rows and no count, and the pane shows no "No query open".
+ */
+const sidebarStatus = computed<LoadStatus>(() => {
+  const section = activeListSection.value;
+  if (!section) return 'ready';
+  const definition = SECTION_DEFINITIONS[section];
+  return combineStatus(
+    definition.libraryScoped ? librariesStatus.value : 'ready',
+    ...definition.savedKinds.map((kind) => (railKind.value === kind.type ? rail.status.value : statusOfKind(kind.type))),
+  );
 });
 
 /** How many of the main list's matches are not loaded yet. */
@@ -1328,6 +1352,49 @@ async function handleDeleted(kind: SectionItemType, id: string | null) {
  * The three events every work area shares land on the handlers above; what
  * only one kind says is wired per kind here.
  */
+/*
+ * A work area mounts with its blank-draft defaults and fills them when its
+ * record answers. From each mount until its first record has loaded, the pane
+ * is covered with placeholder rows. A later row click swaps the record in
+ * place under the one on screen, as before, so it is not covered.
+ */
+const paneSettledId = ref<string | null>(null);
+const paneHasShownRecord = ref(false);
+let paneToken = 0;
+provideRecordPane({
+  // A remount starts again from blank defaults, so it is covered again.
+  started: () => {
+    paneHasShownRecord.value = false;
+    paneSettledId.value = null;
+    return ++paneToken;
+  },
+  settled: (id, token) => {
+    if (token !== paneToken) return;
+    paneSettledId.value = id;
+    paneHasShownRecord.value = true;
+  },
+  cleared: (token) => {
+    if (token !== paneToken) return;
+    paneHasShownRecord.value = false;
+    paneSettledId.value = null;
+  },
+});
+const paneWaiting = computed(() => {
+  const view = workAreaPaneView.value;
+  if (!view || paneHasShownRecord.value) return false;
+  const savedId = view.props[WORK_AREAS[view.kind].idProp];
+  return typeof savedId === 'string' && savedId !== paneSettledId.value;
+});
+
+/*
+ * A work area that never reports would leave the pane covered for good.
+ * After this long the cover lifts, and the pane shows what it has.
+ */
+const PANE_COVER_MAX_MS = 10_000;
+const paneCoverExpired = ref(false);
+let paneCoverTimer: ReturnType<typeof setTimeout> | null = null;
+const paneCovered = computed(() => paneWaiting.value && !paneCoverExpired.value);
+
 const workAreaPaneView = computed(() => {
   const kind = selectedItemType.value === 'scratch'
     ? kindForDraftSection(scratchSection.value)
@@ -1389,6 +1456,7 @@ const workAreaPaneView = computed(() => {
     },
   );
 });
+
 
 /**
  * "Open in Tuples" / "Open in Data" from a rule set's Inputs tab.
@@ -2121,7 +2189,7 @@ const {
 const testCount = computed(() => savedFor('tests').length + scratchFor('test').length);
 
 const testSidebarTabs = computed<Tab[]>(() => [
-  { value: 'tests', label: 'Tests', count: testCount.value, icon: CircleCheck, testId: 'tests-tab-tests' },
+  { value: 'tests', label: 'Tests', count: isPending(sidebarStatus.value) ? undefined : testCount.value, icon: CircleCheck, testId: 'tests-tab-tests' },
   {
     value: 'runs',
     label: 'Runs',
@@ -2296,6 +2364,22 @@ async function confirmDeleteLibrary() {
     deleteTarget.value = null;
   }
 }
+
+/*
+ * Last in setup: a watcher reads its source as soon as it is set up, and
+ * `workAreaPaneView` reads state declared all through this file.
+ */
+watch(paneWaiting, (waiting) => {
+  if (paneCoverTimer) clearTimeout(paneCoverTimer);
+  paneCoverTimer = null;
+  paneCoverExpired.value = false;
+  if (!waiting) return;
+  paneCoverTimer = setTimeout(() => {
+    paneCoverExpired.value = true;
+    console.warn('[LibraryWorkspace] The open record did not report loaded; showing the pane.');
+  }, PANE_COVER_MAX_MS);
+}, { immediate: true });
+onUnmounted(() => { if (paneCoverTimer) clearTimeout(paneCoverTimer); });
 </script>
 
 <style scoped>
@@ -2307,6 +2391,7 @@ async function confirmDeleteLibrary() {
 }
 
 .main-content {
+  position: relative;
   flex: 1;
   /*
    * Without this a flex item refuses to shrink below its content's intrinsic
@@ -2315,6 +2400,24 @@ async function confirmDeleteLibrary() {
    */
   min-width: 0;
   overflow-y: auto;
+  background: var(--surface);
+}
+
+/* Adds no box, so the work area lays out as a child of the pane. */
+.pane-host {
+  display: contents;
+}
+
+/* A work area whose first record has not loaded yet: laid out, not shown. */
+.pane-pending {
+  visibility: hidden;
+}
+
+/* Over a work area whose first record has not loaded yet. */
+.pane-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
   background: var(--surface);
 }
 

@@ -62,6 +62,7 @@ import { useRuleSetsStore } from './useRuleSetsStore';
 import { summarizeRuleRun, type RuleRunSummary } from '../lib/ruleSetDisplay';
 import { resolveQueryDefault } from '../lib/backendDefaults';
 import { useActiveEnvironment } from './useActiveEnvironment';
+import { combineStatus, isPending, isSettled, lookup, type LoadStatus, type Lookup } from '../lib/loadState';
 
 /**
  * What a cell can be pointed at, flattened across the three entity kinds.
@@ -220,6 +221,20 @@ export function useNotebook(
 
   function targetFor(cell: RunCell): NotebookTarget | null {
     return targets.value.get(cellTargetId(cell)) ?? null;
+  }
+
+  /*
+   * Whether `targets` has answered for this library. A rule-set list that
+   * failed counts as answered: a library without the rules suite offers none.
+   */
+  const targetsStatus = computed<LoadStatus>(() => {
+    const rules = ruleSetsStore.status.value;
+    return combineStatus(callables.status.value, isSettled(rules) ? 'ready' : rules);
+  });
+
+  /** A cell's target: found, missing from the library, or not known yet. */
+  function lookupTarget(cell: RunCell): Lookup<NotebookTarget> {
+    return lookup(targetsStatus.value, targetFor(cell));
   }
 
   /*
@@ -626,6 +641,7 @@ export function useNotebook(
     const cell = notebook.value.cells.find((entry) => entry.id === cellId);
     if (!cell || !isRunCell(cell)) return;
 
+    if (!targetFor(cell) && isPending(targetsStatus.value)) await loadTargets();
     const target = targetFor(cell);
     if (!target) {
       runState.value = {
@@ -778,6 +794,8 @@ export function useNotebook(
     outputNameProblem,
     targets,
     targetFor,
+    targetsStatus,
+    lookupTarget,
     defaultBackendFor,
     stateFor,
     loading: callables.loading,

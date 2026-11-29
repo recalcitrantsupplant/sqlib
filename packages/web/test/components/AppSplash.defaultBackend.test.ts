@@ -30,6 +30,7 @@ vi.mock('@/composables/useLibraryInventory', () => ({
     counts: computed(() => ({})),
     totalItems: computed(() => 0),
     activity: computed(() => []),
+    status: computed(() => 'ready'),
     load: vi.fn(async () => undefined),
   }),
 }));

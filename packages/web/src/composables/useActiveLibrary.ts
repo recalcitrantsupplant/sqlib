@@ -100,6 +100,8 @@ export function useActiveLibrary() {
 
   return {
     libraries,
+    /** Until `ready`, no library is active because none is known yet, and lists are not empty. */
+    librariesStatus: librariesStore.status,
     activeLibraryId: computed(() => activeLibrary.value?.id ?? null),
     activeLibrary,
     activeLibraryName,

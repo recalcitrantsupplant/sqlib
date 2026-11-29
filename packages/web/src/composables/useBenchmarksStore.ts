@@ -164,6 +164,7 @@ export function useBenchmarksStore() {
     selectedVersion,
     runs,
     loading,
+    status: entities.status,
     error,
     concurrency,
     loadExperiments,
