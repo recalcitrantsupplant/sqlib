@@ -72,10 +72,10 @@
                 <option v-for="backend in backendOptions" :key="backend.id" :value="backend.id">{{ backend.name }}</option>
               </select>
             </FormField>
-            <FormField label="Page size" class="field-number">
+            <FormField label="Page size" class="field-number" title="Items per page when a request sets no limit.">
               <input v-model.number="config.pageSize" class="control" type="number" min="1" :max="config.pageSizeMax" data-testid="ogc-service-page-size">
             </FormField>
-            <FormField label="Max" class="field-number">
+            <FormField label="Max page size" class="field-number" title="The largest limit a request can set. A larger limit is cut to this.">
               <input v-model.number="config.pageSizeMax" class="control" type="number" min="1" max="10000" data-testid="ogc-service-page-max">
             </FormField>
           </div>
