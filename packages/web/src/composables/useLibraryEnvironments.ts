@@ -7,6 +7,7 @@
  * showed, so two people cannot both move one pointer unseen.
  */
 import { computed, ref } from 'vue';
+import type { LoadStatus } from '../lib/loadState';
 import type { Environment } from '@sparql-query-lib/contracts';
 import { useApiClient, type EnvironmentMove, type EnvironmentPointer } from '@/composables/useApiClient';
 import { useActiveEnvironment } from '@/composables/useActiveEnvironment';
@@ -47,6 +48,14 @@ export function useLibraryEnvironments(libraryId: () => string | null) {
   const pointers = ref<Record<string, EnvironmentPointer[]>>({});
   const loading = ref(false);
   const loadError = ref<string | null>(null);
+  /** The library the board was last loaded for. */
+  const loadedFor = ref<string | null>(null);
+  /** Ready only for the library on screen. See `lib/loadState.ts`. */
+  const status = computed<LoadStatus>(() => {
+    if (loadedFor.value !== null && loadedFor.value === libraryId()) return 'ready';
+    if (loadError.value) return 'error';
+    return loading.value ? 'loading' : 'idle';
+  });
 
   const rows = computed<BoardRow[]>(() =>
     buildBoard(entities.value, environments.value, indexPointers(pointers.value)));
@@ -97,6 +106,7 @@ export function useLibraryEnvironments(libraryId: () => string | null) {
     try {
       environments.value = await api.listEnvironments(library);
       await Promise.all([loadEntities(library), loadPointers()]);
+      loadedFor.value = library;
     } catch (error) {
       loadError.value = errorText(error);
     } finally {
@@ -222,6 +232,7 @@ export function useLibraryEnvironments(libraryId: () => string | null) {
     rows,
     loading,
     loadError,
+    status,
     load,
     refresh,
     create,

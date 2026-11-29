@@ -20,6 +20,7 @@
  */
 import { computed, reactive } from 'vue';
 import type { ApiResult } from './useApiClient';
+import { statusOf, whenReady, type LoadStatus } from '../lib/loadState';
 
 interface Tokened {
   id: string;
@@ -135,6 +136,10 @@ export function createVersionedEntityStore<T extends Tokened, C = never, U = nev
     const loading = computed(() => state.loading);
     const loaded = computed(() => state.loaded);
     const error = computed(() => state.error);
+    /** Where the list is in its first load. See `lib/loadState.ts`. */
+    const status = computed<LoadStatus>(() => statusOf(state));
+    /** The list once it has answered, else undefined. For empty states and counts. */
+    const readyItems = computed(() => whenReady(status.value, state.items as T[]));
 
     async function load() {
       state.loading = true;
@@ -197,6 +202,8 @@ export function createVersionedEntityStore<T extends Tokened, C = never, U = nev
       loading,
       loaded,
       error,
+      status,
+      readyItems,
       concurrency: state.concurrency,
       load,
       fetch,

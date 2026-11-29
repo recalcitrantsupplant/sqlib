@@ -546,6 +546,10 @@ import type { ArgumentScalarBinding, ArgumentTupleBinding } from '@/types/argume
 import type { QueryTypeValue } from '@sparql-query-lib/types';
 import type { InputPolicyInput } from '@sparql-query-lib/contracts';
 import { slotKey, slotPoliciesFromExpanded, type WhenEmptyMode } from '@/lib/slotPolicies';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 interface QueryCreationRequest {
   id: number;
@@ -1189,6 +1193,8 @@ const argumentSetOptions = computed(() => {
   return options;
 });
 const argumentSetLoading = computed(() => argumentSetsComposable.isLoading.value);
+/** True while this browser's default argument set for the query is being applied. */
+const argumentDefaultPending = ref(false);
 
 /* ------------------------------------------------------------------ *
  * The run sentence (design 3b)
@@ -1209,12 +1215,22 @@ const runInputs = computed<RunBarPick[]>(() => {
     kind: 'arguments',
     value: summary,
     empty: !summary,
+    pending: !summary && (argumentDefaultPending.value || inputsUndetected.value),
     icon: 'arguments',
     title: summary
       ? `Arguments: ${summary} — open the Arguments tab to change them`
       : 'No arguments — open the Arguments tab to choose a set or type values',
   }];
 });
+
+/** The text has parameters the detector has not reported on yet. */
+const inputsUndetected = computed(() =>
+  detectedInputs.value === null && queryCode.value.trim().length > 0 && validationState.value !== 'error');
+
+/** The text has outputs the detector has not reported on yet. */
+const outputsUndetected = computed(() =>
+  (detectedOutputs.value ?? []).length === 0 && queryCode.value.trim().length > 0
+  && (validationState.value === 'idle' || validationState.value === 'validating'));
 
 const argumentsSummary = computed(() => {
   const selection = argumentSetsComposable.selection.value;
@@ -1928,6 +1944,7 @@ const detailsProps = computed(() => ({
     && queryCode.value.trim() !== (loadedVersionQueryString.value ?? '').trim(),
   detectedInputs: detectedInputs.value,
   detectedOutputs: detectedOutputs.value ?? [],
+  signaturePending: inputsUndetected.value || outputsUndetected.value,
   queryType: queryType.value,
   // One version is not a comparison, and a scratch query has no saved
   // versions to compare at all.
@@ -2156,6 +2173,7 @@ watch(
     // not reset the body out from under it.
     if (isScratch.value) return;
     if (!id) {
+      recordPane.cancel();
       if (!props.creationRequest) {
         resetDraftState();
         creationContext.value = null;
@@ -2164,9 +2182,10 @@ watch(
       return;
     }
     if (id === currentQueryId.value && version === selectedVersionNumber.value) {
+      void recordPane.track(id, Promise.resolve());
       return;
     }
-    loadQuery(id, version);
+    void recordPane.track(id, loadQuery(id, version));
   },
   { immediate: true },
 );
@@ -2642,7 +2661,10 @@ const browserDefaults = useBrowserDefaults();
 watch(queryId, (id) => {
   // A share link's values outrank the browser default, as `?argumentSet=` does.
   if (!id || props.preselectArgumentSetId || props.sharedArguments) return;
-  void browserDefaults.applyArgumentSet('query', id, argumentSetsComposable);
+  argumentDefaultPending.value = true;
+  void browserDefaults.applyArgumentSet('query', id, argumentSetsComposable)
+    .catch(() => false)
+    .finally(() => { if (queryId.value === id) argumentDefaultPending.value = false; });
 }, { immediate: true });
 
 onUnmounted(() => {

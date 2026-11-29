@@ -12,7 +12,8 @@
       {{ statusLabel }}
     </StatusBadge>
 
-    <span class="footer-note" data-testid="srl-counts">{{ contentSummary }}</span>
+    <span v-if="countsPending" class="footer-note footer-note--pending" aria-busy="true" />
+    <span v-else class="footer-note" data-testid="srl-counts">{{ contentSummary }}</span>
 
     <!--
       A document that does not stratify has no strata to count — the layering
@@ -67,10 +68,13 @@ const props = withDefaults(defineProps<{
   parseError?: string | null;
   ruleCount: number;
   dataBlockCount: number;
+  /** The document has text that has not been analysed yet, so the counts are unknown. */
+  countsPending?: boolean;
   strataCount: number;
   stratified: boolean;
 }>(), {
   parseError: null,
+  countsPending: false,
 });
 
 const emit = defineEmits<{
@@ -111,6 +115,15 @@ const swatchCount = computed(() => Math.min(props.strataCount, 4));
 </script>
 
 <style scoped>
+.footer-note--pending {
+  display: inline-block;
+  width: 10ch;
+  height: 0.8em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  opacity: 0.6;
+}
+
 .editor-footer {
   display: flex;
   align-items: center;

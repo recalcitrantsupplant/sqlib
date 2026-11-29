@@ -12,7 +12,8 @@
       <component :is="icon" :size="12" />
     </span>
     <span class="card-label">{{ label }}</span>
-    <span class="card-count">{{ disabled || count === null ? '—' : count }}</span>
+    <span v-if="!disabled && count === undefined" class="card-count card-count--pending" aria-busy="true" />
+    <span v-else class="card-count">{{ disabled || count === null ? '—' : count }}</span>
   </component>
 </template>
 
@@ -38,8 +39,8 @@ defineProps<{
   label: string;
   title: string;
   icon: Component;
-  /** The count, or null where the kind has nothing to count. */
-  count: number | null;
+  /** The count, null where the kind has nothing to count, or undefined while it loads. */
+  count: number | null | undefined;
   family: 'definition' | 'input' | 'evidence' | 'axis';
   /** There is somewhere to go. A card without one is a readout. */
   to?: boolean;
@@ -50,6 +51,15 @@ const emit = defineEmits<{ (e: 'open'): void }>();
 </script>
 
 <style scoped>
+.card-count--pending {
+  display: inline-block;
+  width: 2ch;
+  height: 0.9em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  opacity: 0.6;
+}
+
 .count-card {
   display: flex;
   align-items: center;

@@ -34,7 +34,7 @@
         <Plus :size="14" />
       </button>
       <div class="rail-spine">
-        <span class="rail-count">{{ totalCount }}</span>
+        <span v-if="!pending" class="rail-count">{{ totalCount }}</span>
         <span class="rail-label">{{ sectionLabel }}</span>
       </div>
     </template>
@@ -70,7 +70,7 @@
         and says so in its own tabs, so the section's count stands down rather
         than contradicting it.
       -->
-      <span v-if="!$slots['list-body']" class="section-count" :class="{ filtered: tagFiltered }">
+      <span v-if="!$slots['list-body'] && !pending" class="section-count" :class="{ filtered: tagFiltered }">
         <span data-testid="section-count">{{ tagFiltered ? filteredCount : totalCount }}</span>
         <span v-if="tagFiltered" class="section-count-of" data-testid="section-count-of">of {{ totalCount }}</span>
       </span>
@@ -315,7 +315,8 @@
         <div class="cluster-divider" />
       </template>
 
-      <template v-if="savedEnabled && (unpinnedSaved.length > 0 || (pinnedSaved.length === 0 && visibleScratch.length > 0))">
+      <LoadingRows v-if="savedEnabled && pending && unpinnedSaved.length === 0" :rows="5" />
+      <template v-else-if="savedEnabled && (unpinnedSaved.length > 0 || (pinnedSaved.length === 0 && visibleScratch.length > 0))">
         <div class="cluster-header">
           <Library :size="11" />
           <span class="cluster-name">Saved</span>
@@ -464,7 +465,7 @@
       </template>
 
       <InlineNote
-        v-if="visibleSaved.length === 0 && (visibleScratch.length === 0 || tagFiltered)"
+        v-if="!pending && visibleSaved.length === 0 && (visibleScratch.length === 0 || tagFiltered)"
         as="div"
         class="list-empty"
       >
@@ -634,6 +635,8 @@ import { formatCompactAge } from '../lib/time';
 import { sortEntities, type EntityListSort, type EntityListSortKey } from '../lib/entityListSort';
 import { useEntityLastOpened, useEntityPins } from '../composables/useEntityPins';
 import { usePrincipalNames } from '../composables/usePrincipalNames';
+import { isPending, type LoadStatus } from '../lib/loadState';
+import LoadingRows from './shared/LoadingRows.vue';
 
 const props = defineProps<{
   /**
@@ -641,8 +644,13 @@ const props = defineProps<{
    * folding the list away under Queries says nothing about Tests.
    */
   section?: string;
-  /** Saved entities for the active library, already loaded. */
+  /** Saved entities for the active library. */
   saved: SidebarEntity[];
+  /**
+   * Whether `saved` has answered. Until it has, the list shows placeholder
+   * rows and no count or empty state. Absent reads as ready.
+   */
+  status?: LoadStatus;
   scratch: CallableDraft[];
   selection: SidebarSelection;
   /** Section heading — "Queries", "Groups", "Rulesets", "Benchmarks". */
@@ -718,6 +726,9 @@ const props = defineProps<{
   /** Paged lists: how many rows the section holds without the tag filter. */
   unfilteredTotal?: number;
 }>();
+
+/** The saved list has not answered yet. */
+const pending = computed(() => isPending(props.status ?? 'ready'));
 
 const emit = defineEmits<{
   (e: 'select-saved', id: string, kind: string): void;
