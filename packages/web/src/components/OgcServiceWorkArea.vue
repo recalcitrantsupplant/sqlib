@@ -1238,14 +1238,6 @@ a.url-text:hover {
   font-family: var(--font-mono);
 }
 
-
-.control-area {
-  height: auto;
-  padding: var(--space-3) var(--space-4);
-  line-height: var(--leading-normal);
-  resize: vertical;
-}
-
 .control-invalid {
   border-color: var(--danger);
 }
@@ -1275,9 +1267,6 @@ a.url-text:hover {
   color: var(--warning);
 }
 
-.cell-muted {
-  color: var(--ink-muted);
-}
 
 .query-link {
   color: var(--action);
@@ -1296,9 +1285,6 @@ a.url-text:hover {
   overflow-y: auto;
 }
 
-.editor-error {
-  margin: 0;
-}
 
 .editor-group {
   display: flex;
