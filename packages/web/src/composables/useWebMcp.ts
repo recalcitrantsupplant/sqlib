@@ -10,7 +10,6 @@
  *
  * Design: `docs/design/webmcp.md`.
  */
-// @ts-ignore - Nuxt auto-imports
 import { useRoute, useRouter, useRuntimeConfig } from '#imports';
 import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue';
 import { authorizedFetch } from './authorizedFetch';
