@@ -376,6 +376,9 @@ export default defineNuxtConfig({
        * administers it, which is the deployment the Connect page exists for.
        */
       mcpUrl: process.env.NUXT_PUBLIC_MCP_URL || '',
+      // `true` when the build ships the OGC map page at `map/` beside the app
+      // (demo/scripts/build-browser-site.sh). Other builds have no such page.
+      ogcMap: process.env.NUXT_PUBLIC_OGC_MAP === 'true',
       featureFlags: frontendFeatureFlags,
       // What is running, for the About block on the splash and the line in
       // Settings. Baked in at build time — `ssr: false` means these are in the

@@ -468,6 +468,7 @@ const mapUrl = computed(() => {
     apiBaseUrl: apiBaseUrl.value,
     appBase: (appConfig.app as { baseURL?: string } | undefined)?.baseURL,
     origin: typeof window === 'undefined' ? '' : window.location.origin,
+    mapBundled: appConfig.public.ogcMap === true,
   }, path.value);
 });
 

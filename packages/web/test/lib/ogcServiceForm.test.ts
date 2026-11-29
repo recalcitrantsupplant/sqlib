@@ -99,8 +99,10 @@ describe('ogcServiceUrl and ogcMapUrl', () => {
     expect(ogcServiceUrl('https://api.example.org/', 'rail/2026')).toBe('https://api.example.org/ogc/rail/2026');
   });
 
-  it('links the map page only where the API runs in the browser', () => {
-    expect(ogcMapUrl({ apiBaseUrl: 'browser', appBase: '/', origin: 'https://demo.example.org' }, 'rail')).toBe('/map/?service=rail');
-    expect(ogcMapUrl({ apiBaseUrl: 'https://api.example.org', appBase: '/', origin: 'https://demo.example.org' }, 'rail')).toBeNull();
+  it('links the map page only where the build ships it and the API runs in the browser', () => {
+    const demo = { apiBaseUrl: 'browser', appBase: '/', origin: 'https://demo.example.org', mapBundled: true };
+    expect(ogcMapUrl(demo, 'rail')).toBe('/map/?service=rail');
+    expect(ogcMapUrl({ ...demo, mapBundled: false }, 'rail')).toBeNull();
+    expect(ogcMapUrl({ ...demo, apiBaseUrl: 'https://api.example.org' }, 'rail')).toBeNull();
   });
 });

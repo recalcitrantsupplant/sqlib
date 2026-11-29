@@ -225,14 +225,16 @@ export function ogcServiceUrl(apiBaseUrl: string, path: string): string {
 /**
  * The browser demo's map page for a service, or null where there is none.
  *
- * Only a build whose API runs in the browser ships the page, at `map/` beside
- * the app. Such a build's API base is `{app base}api` once the Worker is
- * installed (`plugins/runtime-config.client.ts`), and `browser` before.
+ * Only the browser demo build ships the page, at `map/` beside the app, and it
+ * sets `mapBundled`. Its API runs in the browser: the API base is
+ * `{app base}api` once the Worker is installed
+ * (`plugins/runtime-config.client.ts`), and `browser` before.
  */
 export function ogcMapUrl(
-  options: { apiBaseUrl: string; appBase: string | undefined; origin: string },
+  options: { apiBaseUrl: string; appBase: string | undefined; origin: string; mapBundled: boolean },
   path: string,
 ): string | null {
+  if (!options.mapBundled) return null;
   const base = normaliseBase(options.appBase);
   const browserBase = `${options.origin}${withBase('/api', base)}`;
   const api = options.apiBaseUrl.replace(/\/+$/, '');
