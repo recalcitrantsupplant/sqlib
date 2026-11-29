@@ -266,7 +266,8 @@ ENV FEATURE_NOTEBOOK=true \
     FEATURE_PLAYGROUND_RULES=true \
     FEATURE_PLAYGROUND_ETL=true \
     FEATURE_ASSISTANT=true \
-    FEATURE_OGC=true
+    FEATURE_OGC=true \
+    FEATURE_WEBMCP=true
 
 # Create the storage directory *before* declaring it a volume, owned by the
 # `node` user the container runs as (issue #466).
