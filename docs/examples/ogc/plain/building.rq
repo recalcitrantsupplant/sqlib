@@ -1,0 +1,12 @@
+PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+PREFIX ex:  <https://example.org/ns#>
+SELECT ?featureId ?geometry ?name ?height WHERE {
+  VALUES ?collectionId { UNDEF }
+  VALUES ?featureId { UNDEF }
+  FILTER(?collectionId = "buildings")
+  BIND(IRI(CONCAT("https://example.org/building/", ?featureId)) AS ?feature)
+  ?feature a ex:Building ;
+           ex:name ?name .
+  OPTIONAL { ?feature geo:hasGeometry/geo:asWKT ?geometry }
+  OPTIONAL { ?feature ex:height ?height }
+}

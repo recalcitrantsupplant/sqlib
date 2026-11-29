@@ -30,7 +30,7 @@ test.describe('Splash', () => {
     // row, where the inputs start; evidence last. Build is not named — it is a
     // screen whose future is unsettled.
     expect(labels).toEqual([
-      'Libraries', 'Notebook', 'Query', 'Groups', 'Rules', 'ETL',
+      'Libraries', 'Notebook', 'Query', 'Groups', 'OGC', 'Rules', 'ETL',
       'Backends', 'Graphs', 'Tuples', 'Argument sets',
       'Tests', 'Bench',
     ]);

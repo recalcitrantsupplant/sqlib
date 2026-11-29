@@ -1,76 +1,74 @@
 /**
- * OGC API Features: one service per library slug, under `/ogc/{slug}`, for
- * the query versions that carry an `ogc` object. See
- * `docs/proposals/ogc-api-features.md`, part 2.
+ * OGC API Features: every OGC service under `/ogc/{path}`, from one wildcard
+ * route. See `docs/proposals/ogc-services.md`.
  *
- * The metadata routes (landing page, conformance, API document, collections,
- * queryables) are built from the catalogue collected at startup. They read
- * nothing from the store, and any caller who can reach the server reads them,
- * as `/tools/{slug}/openapi.json` is read.
+ * Each request looks its path up in the served services
+ * (`currentOgcServices`), so a saved service is served at its next request,
+ * with no restart and no new route. The longest service path that the URL
+ * starts with wins, and the rest of the URL names the OGC resource.
  *
- * `items` and one item run the pinned query version through `POST /execute`
- * with `app.inject` and the caller's own `Authorization` header, so a
- * collection grants nothing the same call on the same version would not. The
- * plugin asks for SPARQL JSON and serializes the rows itself: it needs the
- * raw rows to find the next page and to read the control columns.
+ * The landing page, conformance, the API document and the JSON-LD context are
+ * built from the service. Every other resource runs one of the service's five
+ * queries through `POST /execute` with `app.inject` and the caller's own
+ * `Authorization` header, so a service grants nothing that the same call on
+ * the same query version would not. The plugin asks for SPARQL JSON and
+ * builds the documents itself.
  *
  * Not under `src/routes/`, for the reason `publishedToolRoutes.ts` gives.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { LightMyRequestResponse } from 'fastify';
 import { GEOJSON_MEDIA_TYPE, toFeatureCollection, type Feature, type SelectResults } from '@sparql-query-lib/geojson';
 import {
   CRS84_URI,
   OgcRequestError,
   PublishedToolArgumentError,
   buildPublishedExecuteBody,
-  checkCqlAgainstFields,
   combineCql,
   cqlBboxClause,
-  cqlDatetimeClauses,
   cqlEqualsClause,
-  indexFieldSchema,
-  localName,
+  cqlQueryableValues,
   ogcCollectionBody,
   ogcConformance,
   ogcItemsParameters,
+  ogcJsonLdContext,
+  ogcLexicalProperties,
   ogcOpenApiDocument,
+  ogcParamKinds,
+  ogcQueryablesFromRows,
   parseBbox,
-  splitBbox,
   parseBoolean,
   parseCql2Json,
   parseDatetime,
   parseLimit,
   parseOffset,
+  parseQueryableValue,
   queryableSchema,
-  renameCqlProperties,
+  splitBbox,
   type Cql2,
-  type IndexField,
-  type OgcCollectionSpec,
-  type OgcObject,
+  type OgcCollectionRow,
   type OgcQueryable,
 } from '@sparql-query-lib/tools';
-import type { PublishedCatalogue } from '../lib/publishedTools.js';
+import { EXPLAIN_HEADER, EXPLAIN_TOKEN, SPARQL_QUERY_TYPE } from '../lib/explainQuery.js';
+import { formatText } from '../lib/formatText.js';
 import { publicOrigin } from '../config/publicUrl.js';
+import { getCacheCoordinator } from '../lib/CacheCoordinatorProvider.js';
+import { currentOgcServices, ogcSlotTool, type OgcServiceMap, type OgcServiceSpec, type OgcSlotSpec } from '../lib/ogcServices.js';
 
 const JSON_TYPE = 'application/json';
 const OPENAPI_TYPE = 'application/vnd.oai.openapi+json;version=3.0';
 const SCHEMA_TYPE = 'application/schema+json';
 const SPARQL_JSON = 'application/sparql-results+json';
 const QUERYABLES_REL = 'http://www.opengis.net/def/rel/ogc/1.0/queryables';
-/** The index's field for a hit's entity IRI, which finds one feature in cql2 mode. */
-const ENTITY_IRI_FIELD = 'entityIri';
+const JSON_LD_TYPE = 'application/ld+json';
+/** The link relation a JSON-LD processor follows to the context of a plain JSON document (JSON-LD 1.1 §6.1). */
+const JSON_LD_CONTEXT_REL = 'http://www.w3.org/ns/json-ld#context';
 const CRS84_SPELLINGS = new Set([CRS84_URI, CRS84_URI.replace('http://', 'https://')]);
 
 /** Headers worth passing back from `/execute`. */
 const FORWARDED_HEADERS = ['server-timing', 'cache-control'];
-
-type Service = {
-  slug: string;
-  title: string;
-  description?: string | null;
-  collections: Map<string, OgcCollectionSpec>;
-  conformance: string[];
-};
+/** `SQLIB_OGC_SPARQL=true` gives each collection a `sparql` route and link. */
+const showSparql = (): boolean => process.env.SQLIB_OGC_SPARQL === 'true';
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -86,58 +84,58 @@ class OgcAnswer extends Error {
   }
 }
 
+/** A request resolved to its service and the OGC resource under it. */
+type Target = {
+  service: OgcServiceSpec;
+  /** The service's absolute URL. */
+  root: string;
+  /** The resource path after the service path, split: `[]` is the landing page. */
+  segments: string[];
+};
+
 export async function registerOgcRoutes(
   app: FastifyInstance,
   options: {
-    catalogue: PublishedCatalogue;
     /** The prefix the API's routes are registered under, which `inject` needs. */
     basePath: string;
     /** The prefix clients see, for links when `SQLIB_OGC_BASE_URL` is unset. */
     publicBasePath: string;
+    /** The served services. Tests give their own; the server reads the store. */
+    services?: () => OgcServiceMap;
   },
 ): Promise<void> {
-  const { catalogue, basePath, publicBasePath } = options;
-  const services = new Map<string, Service>();
-  for (const spec of catalogue.collections) {
-    let service = services.get(spec.slug);
-    if (!service) {
-      service = {
-        slug: spec.slug,
-        title: spec.libraryName,
-        description: spec.libraryDescription,
-        collections: new Map(),
-        conformance: [],
-      };
-      services.set(spec.slug, service);
-    }
-    service.collections.set(spec.ogc.collectionId, spec);
-  }
-  for (const service of services.values()) {
-    service.conformance = ogcConformance([...service.collections.values()].map(spec => spec.ogc));
-  }
+  const { basePath, publicBasePath } = options;
+  const servedServices = options.services ?? currentOgcServices;
 
-  /** Index fields by collection, kept once read. A failed read is not kept. */
-  const indexFields = new Map<OgcCollectionSpec, IndexField[]>();
+  /**
+   * The queryables of each collection of each service version, read once by
+   * the first caller who needs them. A new map of services (after any store
+   * write) drops them, and a failed read is not kept.
+   */
+  let queryablesFor: OgcServiceMap | null = null;
+  const queryablesCache = new Map<string, Record<string, OgcQueryable>>();
 
-  const serviceUrl = (request: FastifyRequest, slug: string): string => {
+  const serviceRoot = (request: FastifyRequest, path: string): string => {
     const configured = process.env.SQLIB_OGC_BASE_URL?.trim().replace(/\/+$/, '');
     const base = configured || `${publicOrigin(request)}${publicBasePath}`;
-    return `${base}/ogc/${slug}`;
+    return `${base}/ogc/${path}`;
   };
 
-  const serviceOf = (request: FastifyRequest): Service => {
-    const { slug } = request.params as { slug: string };
-    const service = services.get(slug);
-    if (!service) throw new OgcAnswer(404, `No OGC service "${slug}".`);
-    return service;
-  };
-
-  const collectionOf = (request: FastifyRequest): { service: Service; spec: OgcCollectionSpec } => {
-    const service = serviceOf(request);
-    const { collectionId } = request.params as { collectionId: string };
-    const spec = service.collections.get(collectionId);
-    if (!spec) throw new OgcAnswer(404, `No collection "${collectionId}" in "${service.slug}".`);
-    return { service, spec };
+  /** The service whose path is the longest prefix of the URL, and the rest of the URL. */
+  const targetOf = (request: FastifyRequest): Target => {
+    const rest = String((request.params as { '*'?: string })['*'] ?? '');
+    const parts = rest.split('/').map(part => decodeURIComponent(part));
+    const trailing = parts.length > 1 && parts[parts.length - 1] === '';
+    if (trailing) parts.pop();
+    const services = servedServices();
+    for (let length = Math.min(3, parts.length); length >= 1; length -= 1) {
+      const path = parts.slice(0, length).join('/');
+      const service = services.byPath.get(path);
+      if (service) return { service, root: serviceRoot(request, path), segments: parts.slice(length) };
+      const problems = services.broken.get(path);
+      if (problems) throw new OgcAnswer(503, `The OGC service at "${path}" cannot be served: ${problems.join(' ')}`);
+    }
+    throw new OgcAnswer(404, `No OGC service at "${rest}".`);
   };
 
   /** `f` on a JSON document: `json`, or absent. */
@@ -148,27 +146,44 @@ export async function registerOgcRoutes(
     }
   };
 
-  const route = (
-    url: string,
-    handler: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>,
-  ) => {
-    app.get(url, { schema: { hide: true } }, async (request, reply) => {
-      try {
-        return await handler(request, reply);
-      } catch (error) {
-        if (error instanceof OgcAnswer || error instanceof OgcRequestError || error instanceof PublishedToolArgumentError) {
-          const status = error instanceof OgcAnswer ? error.statusCode : 400;
-          return reply.code(status).header('content-type', JSON_TYPE).send({ code: String(status), description: error.message });
-        }
-        throw error;
+  app.get('/ogc/*', { schema: { hide: true } }, async (request, reply) => {
+    try {
+      return await dispatch(request, reply);
+    } catch (error) {
+      if (error instanceof OgcAnswer || error instanceof OgcRequestError || error instanceof PublishedToolArgumentError) {
+        const status = error instanceof OgcAnswer ? error.statusCode : 400;
+        return reply.code(status).header('content-type', JSON_TYPE).send({ code: String(status), description: error.message });
       }
-    });
-  };
+      throw error;
+    }
+  });
 
-  const landing = async (request: FastifyRequest, reply: FastifyReply) => {
-    const service = serviceOf(request);
+  async function dispatch(request: FastifyRequest, reply: FastifyReply) {
+    const target = targetOf(request);
+    const [first, collectionId, third, featureId, ...more] = target.segments;
+    if (first === undefined) return landing(request, reply, target);
+    if (target.segments.length === 1) {
+      if (first === 'conformance') return conformance(request, reply, target);
+      if (first === 'api') return apiDocument(request, reply, target);
+      if (first === 'collections') return collections(request, reply, target);
+      if (first === 'context.jsonld') return context(reply, target);
+    }
+    if (first === 'collections' && collectionId !== undefined && more.length === 0) {
+      if (third === undefined) return collection(request, reply, target, collectionId);
+      if (featureId === undefined) {
+        if (third === 'queryables') return queryables(request, reply, target, collectionId);
+        if (third === 'items') return runItems(request, reply, target, collectionId, null);
+        if (third === 'sparql' && showSparql()) return runItems(request, reply, target, collectionId, null, true);
+      } else {
+        if (third === 'items') return runItems(request, reply, target, collectionId, featureId);
+        if (third === 'sparql' && featureId === 'template' && showSparql()) return template(request, reply, target);
+      }
+    }
+    throw new OgcAnswer(404, `No resource "${target.segments.join('/')}" in the OGC service "${target.service.path}".`);
+  }
+
+  function landing(request: FastifyRequest, reply: FastifyReply, { service, root }: Target) {
     checkJsonFormat(request);
-    const root = serviceUrl(request, service.slug);
     return reply.header('content-type', JSON_TYPE).send({
       title: service.title,
       ...(service.description ? { description: service.description } : {}),
@@ -179,217 +194,259 @@ export async function registerOgcRoutes(
         { rel: 'data', type: JSON_TYPE, title: 'Collections', href: `${root}/collections` },
       ],
     });
-  };
-  route('/ogc/:slug', landing);
-  route('/ogc/:slug/', landing);
+  }
 
-  route('/ogc/:slug/conformance', async (request, reply) => {
-    const service = serviceOf(request);
+  function conformance(request: FastifyRequest, reply: FastifyReply, { service }: Target) {
     checkJsonFormat(request);
-    return reply.header('content-type', JSON_TYPE).send({ conformsTo: service.conformance });
-  });
+    return reply.header('content-type', JSON_TYPE).send({ conformsTo: ogcConformance(service.slots.items.roles) });
+  }
 
-  route('/ogc/:slug/api', async (request, reply) => {
-    const service = serviceOf(request);
+  function apiDocument(request: FastifyRequest, reply: FastifyReply, { service, root }: Target) {
     checkJsonFormat(request);
     const document = ogcOpenApiDocument({
       title: service.title,
       description: service.description,
-      serviceUrl: serviceUrl(request, service.slug),
-      collections: [...service.collections.values()].map(spec => spec.ogc),
+      serviceUrl: root,
+      items: service.slots.items.roles,
+      queryables: {},
+      pageSize: { default: service.pageSize, max: service.pageSizeMax },
     });
     return reply.header('content-type', OPENAPI_TYPE).send(JSON.stringify(document));
-  });
+  }
 
-  const collectionDocument = (request: FastifyRequest, service: Service, spec: OgcCollectionSpec) => {
-    const root = `${serviceUrl(request, service.slug)}/collections/${spec.ogc.collectionId}`;
-    const links: Link[] = [
-      { rel: 'self', type: JSON_TYPE, title: spec.ogc.title, href: root },
-      { rel: 'items', type: GEOJSON_MEDIA_TYPE, title: `${spec.ogc.title} features`, href: `${root}/items` },
-      { rel: QUERYABLES_REL, type: SCHEMA_TYPE, title: 'Queryables', href: `${root}/queryables` },
-    ];
-    for (const source of spec.ogc.geometrySources ?? []) {
-      links.push({ rel: 'alternate', href: source.href, ...(source.type ? { type: source.type } : {}), ...(source.title ? { title: source.title } : {}) });
-    }
-    return { ...ogcCollectionBody(spec.ogc), links };
-  };
+  /**
+   * The JSON-LD context of a service with JSON-LD terms. The `items`
+   * responses name it in a `Link` header, so a JSON-LD processor reads the
+   * GeoJSON as RDF and a GeoJSON client sees no change.
+   */
+  function context(reply: FastifyReply, { service }: Target) {
+    if (!service.context) throw new OgcAnswer(404, `The OGC service "${service.path}" has no JSON-LD context.`);
+    return reply.header('content-type', JSON_LD_TYPE).send(ogcJsonLdContext(service.context));
+  }
 
-  route('/ogc/:slug/collections', async (request, reply) => {
-    const service = serviceOf(request);
-    checkJsonFormat(request);
-    const root = serviceUrl(request, service.slug);
-    return reply.header('content-type', JSON_TYPE).send({
-      links: [{ rel: 'self', type: JSON_TYPE, title: 'Collections', href: `${root}/collections` }],
-      collections: [...service.collections.values()].map(spec => collectionDocument(request, service, spec)),
-    });
-  });
-
-  route('/ogc/:slug/collections/:collectionId', async (request, reply) => {
-    const { service, spec } = collectionOf(request);
-    checkJsonFormat(request);
-    return reply.header('content-type', JSON_TYPE).send(collectionDocument(request, service, spec));
-  });
-
-  /** Run a body through `/execute` as the caller. */
-  const execute = async (request: FastifyRequest, payload: object) => {
+  /** Run a body through `/execute` as the caller. With `explain`, get the SPARQL text it would run. */
+  const execute = async (request: FastifyRequest, payload: object, explain = false) => {
     const headers: Record<string, string> = { 'content-type': JSON_TYPE, accept: SPARQL_JSON };
     if (typeof request.headers.authorization === 'string') headers.authorization = request.headers.authorization;
+    if (explain) headers[EXPLAIN_HEADER] = EXPLAIN_TOKEN;
     return app.inject({ method: 'POST', url: `${basePath}/execute`, headers, payload });
   };
 
-  /** cql2 mode with `cql.configQuery`: the index fields, read once as the first caller who needs them. */
-  const fieldsOf = async (request: FastifyRequest, spec: OgcCollectionSpec): Promise<IndexField[] | null> => {
-    if (!spec.configTargetId) return null;
-    const known = indexFields.get(spec);
-    if (known) return known;
-    const response = await execute(request, {
-      targetId: spec.configTargetId,
-      ...(spec.tool.defaultBackendId ? { backendId: spec.tool.defaultBackendId } : {}),
-    });
-    if (response.statusCode !== 200) {
-      throw new OgcAnswer(
-        response.statusCode === 401 || response.statusCode === 403 ? response.statusCode : 502,
-        `The index fields could not be read: ${errorText(response.body)}`,
-      );
-    }
-    const results = JSON.parse(response.body) as SelectResults;
-    const fields: IndexField[] = [];
-    for (const row of results.results.bindings) {
-      const iri = row.field?.value;
-      const type = row.type?.value;
-      if (!iri || !type) continue;
-      fields.push({ iri, name: localName(iri), type: localName(type) });
-    }
-    indexFields.set(spec, fields);
-    return fields;
+  /** Run one query of the service with the values of its reserved variables. */
+  const run = async (
+    request: FastifyRequest,
+    service: OgcServiceSpec,
+    slot: OgcSlotSpec,
+    values: Record<string, unknown>,
+    queryables: Record<string, OgcQueryable> = {},
+    explain = false,
+  ): Promise<LightMyRequestResponse> => {
+    const tool = ogcSlotTool(service, slot, ogcParamKinds(slot.roles, queryables));
+    return execute(request, buildPublishedExecuteBody(tool, values), explain);
   };
 
-  route('/ogc/:slug/collections/:collectionId/queryables', async (request, reply) => {
-    const { service, spec } = collectionOf(request);
-    checkJsonFormat(request);
-    const { ogc } = spec;
-    const url = `${serviceUrl(request, service.slug)}/collections/${ogc.collectionId}/queryables`;
-    const properties: Record<string, unknown> = {};
-    const fields = await fieldsOf(request, spec);
-    if (fields) {
-      const allow = ogc.queryables;
-      for (const field of fields) {
-        if (allow && !allow[field.name] && field.type !== 'LatLonField') continue;
-        const name = field.type === 'LatLonField' ? 'geometry' : field.name;
-        properties[name] = { ...indexFieldSchema(field.type), ...titleOf(allow?.[field.name]) };
-      }
-    } else {
-      for (const [name, queryable] of Object.entries(ogc.queryables ?? {})) properties[name] = queryableSchema(queryable);
-      if (ogc.mode === 'cql2' && geometryFieldOf(ogc, null)) properties.geometry = { format: 'geometry-any' };
+  /** The rows of a 200 answer, else an `OgcAnswer` with the status and the reason. */
+  const rowsOf = (response: LightMyRequestResponse, what: string): SelectResults => {
+    if (response.statusCode !== 200) {
+      const status = response.statusCode === 401 || response.statusCode === 403 || response.statusCode === 400 ? response.statusCode : 502;
+      throw new OgcAnswer(status, `The ${what} could not be read: ${errorText(response.body)}`);
     }
+    return JSON.parse(response.body) as SelectResults;
+  };
+
+  /** The collection row of one collection, from the collection query. 404 when there is none. */
+  const collectionRow = async (request: FastifyRequest, service: OgcServiceSpec, collectionId: string): Promise<OgcCollectionRow> => {
+    const results = rowsOf(await run(request, service, service.slots.collection, { collectionId }), 'collection');
+    const row = results.results.bindings.map(plainRow).find(candidate => candidate.collectionId === collectionId);
+    if (!row) throw new OgcAnswer(404, `No collection "${collectionId}" in "${service.path}".`);
+    return row;
+  };
+
+  const collectionDocument = (target: Target, row: OgcCollectionRow) => {
+    const id = row.collectionId ?? '';
+    const href = `${target.root}/collections/${encodeURIComponent(id)}`;
+    const title = row.title ?? id;
+    const links: Link[] = [
+      { rel: 'self', type: JSON_TYPE, title, href },
+      { rel: 'items', type: GEOJSON_MEDIA_TYPE, title: `${title} features`, href: `${href}/items` },
+      { rel: QUERYABLES_REL, type: SCHEMA_TYPE, title: 'Queryables', href: `${href}/queryables` },
+    ];
+    if (showSparql()) links.push({ rel: 'describedby', type: SPARQL_QUERY_TYPE, title: 'SPARQL query', href: `${href}/sparql` });
+    if (target.service.context) links.push({ rel: JSON_LD_CONTEXT_REL, type: JSON_LD_TYPE, title: 'JSON-LD context', href: `${target.root}/context.jsonld` });
+    return { ...ogcCollectionBody(row), links };
+  };
+
+  async function collections(request: FastifyRequest, reply: FastifyReply, target: Target) {
+    checkJsonFormat(request);
+    const results = rowsOf(await run(request, target.service, target.service.slots.collections, {}), 'collections');
+    const seen = new Set<string>();
+    const documents = [];
+    for (const row of results.results.bindings.map(plainRow)) {
+      if (row.collectionId === undefined) continue;
+      if (seen.has(row.collectionId)) {
+        throw new OgcAnswer(500, `The collections query returns the collection "${row.collectionId}" more than once; it must return one row per collection.`);
+      }
+      seen.add(row.collectionId);
+      documents.push(collectionDocument(target, row));
+    }
+    return reply.header('content-type', JSON_TYPE).send({
+      links: [{ rel: 'self', type: JSON_TYPE, title: 'Collections', href: `${target.root}/collections` }],
+      collections: documents,
+    });
+  }
+
+  async function collection(request: FastifyRequest, reply: FastifyReply, target: Target, collectionId: string) {
+    checkJsonFormat(request);
+    const row = await collectionRow(request, target.service, collectionId);
+    return reply.header('content-type', JSON_TYPE).send(collectionDocument(target, row));
+  }
+
+  /**
+   * The queryables of the items query for one collection: their types,
+   * titles and values from the queryables query, kept per service version
+   * and collection. With no queryables query, each is a string.
+   */
+  async function queryablesOf(request: FastifyRequest, service: OgcServiceSpec, collectionId: string): Promise<Record<string, OgcQueryable>> {
+    const names = service.slots.items.roles.queryables;
+    const slot = service.slots.queryables;
+    if (!slot || names.length === 0) return ogcQueryablesFromRows([], names);
+    const services = servedServices();
+    if (queryablesFor !== services) {
+      queryablesFor = services;
+      queryablesCache.clear();
+    }
+    const key = `${service.versionId} ${slot.roles.collectionIdInput ? collectionId : ''}`;
+    const known = queryablesCache.get(key);
+    if (known) return known;
+    const values = slot.roles.collectionIdInput ? { collectionId } : {};
+    const results = rowsOf(await run(request, service, slot, values), 'queryables');
+    const found = ogcQueryablesFromRows(results.results.bindings.map(plainRow), names);
+    queryablesCache.set(key, found);
+    return found;
+  }
+
+  async function queryables(request: FastifyRequest, reply: FastifyReply, target: Target, collectionId: string) {
+    checkJsonFormat(request);
+    const { service } = target;
+    const [row, found] = await Promise.all([collectionRow(request, service, collectionId), queryablesOf(request, service, collectionId)]);
+    const properties: Record<string, unknown> = {};
+    if (service.slots.items.roles.filter) properties.geometry = { format: 'geometry-any' };
+    for (const [name, queryable] of Object.entries(found)) properties[name] = queryableSchema(queryable);
     return reply.header('content-type', SCHEMA_TYPE).send({
       $schema: 'https://json-schema.org/draft/2020-12/schema',
-      $id: url,
+      $id: `${target.root}/collections/${encodeURIComponent(collectionId)}/queryables`,
       type: 'object',
-      title: ogc.title,
+      title: row.title ?? collectionId,
       properties,
       additionalProperties: false,
     });
-  });
+  }
 
-  route('/ogc/:slug/collections/:collectionId/items', async (request, reply) => {
-    const { service, spec } = collectionOf(request);
-    return runItems(request, reply, service, spec, null);
-  });
-
-  route('/ogc/:slug/collections/:collectionId/items/:featureId', async (request, reply) => {
-    const { service, spec } = collectionOf(request);
-    const { featureId } = request.params as { featureId: string };
-    return runItems(request, reply, service, spec, featureId);
-  });
+  /**
+   * The item query's text as stored: the template that `sparql` shows with a
+   * request's arguments in place. Read through `GET /queries/{id}/versions/{n}`
+   * as the caller, so a caller who may not read the query gets that answer.
+   */
+  async function template(request: FastifyRequest, reply: FastifyReply, { service }: Target) {
+    const slot = service.slots.items;
+    const version = getCacheCoordinator().get(slot.versionId) as { isPartOf?: string; version?: number } | null;
+    if (!version?.isPartOf || version.version === undefined) throw new OgcAnswer(404, 'The items query version is not in the store.');
+    const headers: Record<string, string> = { accept: JSON_TYPE };
+    if (typeof request.headers.authorization === 'string') headers.authorization = request.headers.authorization;
+    const response = await app.inject({
+      method: 'GET',
+      url: `${basePath}/queries/${encodeURIComponent(version.isPartOf)}/versions/${version.version}`,
+      headers,
+    });
+    if (response.statusCode !== 200) throw new OgcAnswer(response.statusCode, `The query could not be read: ${errorText(response.body)}`);
+    const body = JSON.parse(response.body) as { queryString?: string; queryVersion?: { queryString?: string } };
+    return reply.header('content-type', SPARQL_QUERY_TYPE).send(body.queryString ?? body.queryVersion?.queryString ?? '');
+  }
 
   async function runItems(
     request: FastifyRequest,
     reply: FastifyReply,
-    service: Service,
-    spec: OgcCollectionSpec,
+    target: Target,
+    collectionId: string,
     featureId: string | null,
+    explain = false,
   ) {
-    const { ogc } = spec;
+    const { service } = target;
+    const slot = featureId === null ? service.slots.items : service.slots.item;
+    const roles = slot.roles;
     const query = request.query as Query;
-    const allowed = new Set(featureId === null ? ogcItemsParameters(ogc) : ['f']);
+    const allowed = new Set(featureId === null ? ogcItemsParameters(roles) : ['f']);
     for (const key of Object.keys(query)) {
       if (!allowed.has(key)) throw new OgcAnswer(400, `"${key}" is not a parameter of this ${featureId === null ? 'collection' : 'feature'}.`);
     }
     const one = (key: string) => lastValue(query[key]);
     checkJsonFormat(request, ['geojson', 'json']);
 
-    const p = ogc.params ?? {};
+    const found = featureId === null ? await queryablesOf(request, service, collectionId) : {};
     const values: Record<string, unknown> = {};
-    const limit = featureId === null ? parseLimit(one('limit'), ogc.pageSize) : 1;
+    if (roles.collectionIdInput) values.collectionId = collectionId;
+    if (featureId !== null) values.featureId = featureId;
+    const limit = featureId === null ? parseLimit(one('limit'), { default: service.pageSize, max: service.pageSizeMax }) : 1;
     const offset = featureId === null ? parseOffset(one('offset')) : 0;
     const skipGeometry = one('skipGeometry') !== undefined && parseBoolean('skipGeometry', one('skipGeometry')!);
-    if (skipGeometry && p.skipGeometry) values[p.skipGeometry] = true;
-    const featureIri = featureId === null ? null : featureIriOf(ogc, featureId);
-    if (featureIri) values[ogc.feature.var] = featureIri;
+    if (skipGeometry && roles.skipGeometry) values.skipGeometry = true;
 
     const bboxRaw = one('bbox');
     const datetimeRaw = one('datetime');
     const bbox = bboxRaw === undefined ? null : parseBbox(bboxRaw);
     const datetime = datetimeRaw === undefined ? null : parseDatetime(datetimeRaw);
-    const queryableValues = Object.entries(ogc.queryables ?? {})
-      .filter(([name]) => one(name) !== undefined)
-      .map(([name, queryable]) => ({ name, queryable, value: queryableValue(name, queryable, one(name)!) }));
+    if (datetime) {
+      if (datetime.start !== null) values.datetimeStart = datetime.start;
+      if (datetime.end !== null) values.datetimeEnd = datetime.end;
+    }
+    const fromParams = roles.queryables
+      .filter(name => one(name) !== undefined)
+      .map(name => ({ name, value: parseQueryableValue(name, found[name]?.type ?? 'string', one(name)!) }));
 
-    if (ogc.mode === 'values') {
+    let matchesNothing = false;
+    if (!roles.filter) {
       if (bbox) {
-        if (!p.bbox) throw new OgcAnswer(400, 'bbox: this collection is not filtered by bbox.');
         // A box across the antimeridian goes as two rows, east part and west part.
         const boxes = splitBbox(bbox);
-        p.bbox.forEach((name, index) => (values[name] = boxes.map(box => box[index])));
+        (['minx', 'miny', 'maxx', 'maxy'] as const).forEach((name, index) => (values[name] = boxes.map(box => box[index])));
       }
-      if (datetime) {
-        if (!p.datetime) throw new OgcAnswer(400, 'datetime: this collection is not filtered by time.');
-        if (datetime.start !== null) values[p.datetime[0]] = datetime.start;
-        if (datetime.end !== null) values[p.datetime[1]] = datetime.end;
+      for (const [name, list] of chosenValues(found, roles.queryables, fromParams, one('filter'), one('filter-lang'))) {
+        if (list.length === 0) matchesNothing = true;
+        values[name] = list;
       }
-      for (const { name, queryable, value } of queryableValues) values[queryable.var ?? name] = value;
-      if (p.limit) values[p.limit] = limit + 1;
-      if (p.offset) values[p.offset] = offset;
     } else {
-      const fields = await fieldsOf(request, spec);
+      // cql2 mode: the request's filter, bbox and queryables go to the query as one CQL2-JSON filter.
       const clauses: Cql2[] = [];
       const filterRaw = one('filter');
       if (filterRaw !== undefined) {
         const lang = one('filter-lang');
-        if (lang !== 'cql2-json') throw new OgcAnswer(400, 'filter-lang: this collection accepts filter-lang=cql2-json only.');
+        if (lang !== undefined && lang !== 'cql2-json') throw new OgcAnswer(400, 'filter-lang: this collection accepts filter-lang=cql2-json only.');
         const crs = one('filter-crs');
         if (crs !== undefined && !CRS84_SPELLINGS.has(crs)) throw new OgcAnswer(400, `filter-crs: only ${CRS84_URI} is supported.`);
-        clauses.push(renameCqlProperties(parseCql2Json(filterRaw), name => fieldIri(ogc, fields, name)));
+        clauses.push(parseCql2Json(filterRaw));
       }
-      if (bbox) {
-        const geometryField = geometryFieldOf(ogc, fields);
-        if (!geometryField) {
-          throw new OgcAnswer(500, 'This collection has no single geometry field in its index; set ogc.cql.geometryField.');
-        }
-        clauses.push(cqlBboxClause(geometryField, bbox));
-      }
-      if (datetime) {
-        if (!ogc.cql?.datetimeField) throw new OgcAnswer(400, 'datetime: this collection is not filtered by time.');
-        clauses.push(...cqlDatetimeClauses(ogc.cql.datetimeField, datetime));
-      }
-      for (const { name, value } of queryableValues) {
-        clauses.push(cqlEqualsClause(fieldIri(ogc, fields, name), value as string | number | boolean));
-      }
+      if (bbox) clauses.push(cqlBboxClause('geometry', bbox));
+      for (const { name, value } of fromParams) clauses.push(cqlEqualsClause(name, value));
       const combined = combineCql(clauses);
-      if (combined && fields) {
-        const problem = checkCqlAgainstFields(combined, fields);
-        if (problem) throw new OgcAnswer(400, problem);
-      }
-      const withId = featureIri ? combineCql([...(combined ? [combined] : []), cqlEqualsClause(ENTITY_IRI_FIELD, featureIri)]) : combined;
-      values[p.filter!] = withId ? JSON.stringify(withId) : '';
-      values[p.limit!] = limit + 1;
-      if (p.offset) values[p.offset] = offset;
-      if (p.cursor) values[p.cursor] = one('cursor') ?? '*';
+      if (combined) values.filter = JSON.stringify(combined);
+      const cursor = one('cursor');
+      if (cursor !== undefined && roles.cursor) values.cursor = cursor;
     }
+    if (roles.limit) values[roles.limit] = limit + 1;
+    if (roles.offset) values[roles.offset] = offset;
 
-    const body = buildPublishedExecuteBody(spec.tool, values);
-    const response = await execute(request, body);
+    if (matchesNothing) {
+      if (explain) return reply.header('content-type', SPARQL_QUERY_TYPE).send('');
+      return sendFeatures(request, reply, target, slot, collectionId, featureId, { head: { vars: [] }, results: { bindings: [] } }, { limit, offset, skipGeometry, bbox: null });
+    }
+    // The collection must exist: its row is read beside the features.
+    const [, response] = await Promise.all([
+      explain ? Promise.resolve(null) : collectionRow(request, service, collectionId),
+      run(request, service, slot, values, found, explain),
+    ]);
+    if (explain && response.statusCode === 200) {
+      return reply.header('content-type', SPARQL_QUERY_TYPE).send(readableSparql(response.body));
+    }
     for (const name of FORWARDED_HEADERS) {
       const value = response.headers[name];
       if (value !== undefined) reply.header(name, value);
@@ -402,59 +459,75 @@ export async function registerOgcRoutes(
       if (contentType) reply.header('content-type', contentType);
       return reply.code(response.statusCode).send(response.rawPayload);
     }
-
     const results = JSON.parse(response.body) as SelectResults;
-    const outputs = ogc.outputs ?? {};
-    const controlVars = [
-      ...(ogc.omit ?? []),
-      ...Object.values(outputs).filter((name): name is string => Boolean(name)),
-      ...paramVariables(ogc),
-    ];
-    const base = ogc.feature.base;
-    // When no row binds the geometry, some stores leave its column out of
-    // `head.vars`: those features have no geometry.
-    const geometryColumnAbsent = typeof ogc.geometry === 'string' && !results.head.vars.includes(ogc.geometry);
+    return sendFeatures(request, reply, target, slot, collectionId, featureId, results, { limit, offset, skipGeometry, bbox });
+  }
+
+  function sendFeatures(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    target: Target,
+    slot: OgcSlotSpec,
+    collectionId: string,
+    featureId: string | null,
+    results: SelectResults,
+    page: { limit: number; offset: number; skipGeometry: boolean; bbox: [number, number, number, number] | null },
+  ) {
+    const { service, root: serviceRoot } = target;
+    const roles = slot.roles;
+    const query = request.query as Query;
+    const vars = results.head.vars;
+    const properties = new Set(roles.properties);
+    // When no row binds the geometry, some stores leave its column out of `head.vars`: those features have no geometry.
+    const hasGeometry = roles.outputs.includes('geometry') && vars.includes('geometry');
     const serialized = toFeatureCollection(results, {
-      idVar: ogc.feature.var,
-      ...(typeof ogc.geometry === 'string' ? { geometryVar: ogc.geometry } : {}),
-      ...(ogc.point ? { pointVars: ogc.point } : {}),
-      noGeometry: ogc.geometry === null || skipGeometry || geometryColumnAbsent,
-      omitVars: controlVars,
-      idFromIri: iri => (base && iri.startsWith(base) && iri.length > base.length ? iri.slice(base.length) : iri),
+      idVar: 'featureId',
+      ...(hasGeometry ? { geometryVar: 'geometry' } : {}),
+      noGeometry: !hasGeometry || page.skipGeometry,
+      omitVars: vars.filter(name => !properties.has(name)),
+      lexicalVars: ogcLexicalProperties(service.context),
     });
     // No rows: some stores then leave unbound columns out of `head.vars`, so there is nothing to check.
     if (!serialized.ok && results.results.bindings.length > 0) {
-      throw new OgcAnswer(500, `The collection's query result is not features: ${serialized.detail}`);
+      throw new OgcAnswer(500, `The ${slot.slot} query result is not features: ${serialized.detail}`);
     }
+    const rows = results.results.bindings;
     // A bbox sent as two rows (across the antimeridian) can match a feature twice.
-    const twoBoxes = ogc.mode === 'values' && bbox !== null && splitBbox(bbox).length > 1;
-    const seen = new Set<string | number>();
-    const features = (serialized.ok ? serialized.collection.features : []).filter(feature => {
-      if (feature.id === undefined) return true;
-      if (seen.has(feature.id)) {
-        if (twoBoxes) return false;
-        throw new OgcAnswer(500, `The query returns feature ${feature.id} more than once; it must return one row per feature.`);
+    const twoBoxes = !roles.filter && page.bbox !== null && splitBbox(page.bbox).length > 1;
+    const seen = new Set<string>();
+    const features: Array<{ feature: Feature; featureId: string | undefined }> = [];
+    (serialized.ok ? serialized.collection.features : []).forEach((feature, index) => {
+      const row = rows[index];
+      const id = row?.featureId?.value;
+      if (id !== undefined) {
+        if (seen.has(id)) {
+          if (twoBoxes) return;
+          throw new OgcAnswer(500, `The ${slot.slot} query returns feature "${id}" more than once; it must return one row per feature.`);
+        }
+        seen.add(id);
       }
-      seen.add(feature.id);
-      return true;
+      // `?feature` is the feature's IRI: the id that a JSON-LD processor reads.
+      const iri = row?.feature;
+      if (iri?.type === 'uri') feature.id = iri.value;
+      features.push({ feature, featureId: id });
     });
 
-    const root = `${serviceUrl(request, service.slug)}/collections/${ogc.collectionId}`;
-    const featureLinks = (feature: Feature): Link[] => [
-      ...(feature.id !== undefined
-        ? [{ rel: 'self', type: GEOJSON_MEDIA_TYPE, href: `${root}/items/${encodeURIComponent(String(feature.id))}` }]
-        : []),
+    const root = `${serviceRoot}/collections/${encodeURIComponent(collectionId)}`;
+    const featureLinks = (id: string | undefined): Link[] => [
+      ...(id !== undefined ? [{ rel: 'self', type: GEOJSON_MEDIA_TYPE, href: `${root}/items/${encodeURIComponent(id)}` }] : []),
       { rel: 'collection', type: JSON_TYPE, href: root },
     ];
 
     reply.header('content-type', GEOJSON_MEDIA_TYPE);
+    if (service.context) reply.header('link', `<${serviceRoot}/context.jsonld>; rel="${JSON_LD_CONTEXT_REL}"; type="${JSON_LD_TYPE}"`);
     if (featureId !== null) {
-      if (features.length === 0) throw new OgcAnswer(404, `No feature "${featureId}" in "${ogc.collectionId}".`);
-      const feature = features[0]!;
-      return reply.send({ ...feature, links: featureLinks(feature) });
+      const match = features.find(entry => entry.featureId === featureId) ?? features[0];
+      if (!match) throw new OgcAnswer(404, `No feature "${featureId}" in "${collectionId}".`);
+      return reply.send({ ...match.feature, links: featureLinks(match.featureId) });
     }
 
-    const page = features.slice(0, limit);
+    const { limit, offset } = page;
+    const shown = features.slice(0, limit);
     const itemsUrl = (changes: Record<string, string | null>) => {
       const params = new URLSearchParams();
       for (const [key, raw] of Object.entries(query)) {
@@ -467,32 +540,32 @@ export async function registerOgcRoutes(
     };
     const links: Link[] = [
       { rel: 'self', type: GEOJSON_MEDIA_TYPE, title: 'This page', href: itemsUrl({}) },
-      { rel: 'collection', type: JSON_TYPE, title: ogc.title, href: root },
+      { rel: 'collection', type: JSON_TYPE, href: root },
     ];
+    const cursorPaging = roles.cursor && roles.outputs.includes('nextCursor');
     if (features.length > limit) {
-      if (ogc.mode === 'cql2' && p.cursor && outputs.nextCursor) {
-        const lastRow = results.results.bindings[limit - 1];
-        const cursor = lastRow?.[outputs.nextCursor]?.value;
+      if (cursorPaging) {
+        const cursor = rows[limit - 1]?.nextCursor?.value;
         if (cursor) links.push({ rel: 'next', type: GEOJSON_MEDIA_TYPE, title: 'Next page', href: itemsUrl({ cursor, offset: null }) });
-      } else if (p.offset) {
+      } else if (roles.offset) {
         links.push({ rel: 'next', type: GEOJSON_MEDIA_TYPE, title: 'Next page', href: itemsUrl({ offset: String(offset + limit) }) });
       }
     }
-    if (p.offset && offset > 0 && !(ogc.mode === 'cql2' && one('cursor') !== undefined)) {
+    if (roles.offset && offset > 0 && lastValue(query.cursor) === undefined) {
       links.push({ rel: 'prev', type: GEOJSON_MEDIA_TYPE, title: 'Previous page', href: itemsUrl({ offset: String(Math.max(0, offset - limit)) }) });
     }
 
     const envelope: Record<string, unknown> = {
       type: 'FeatureCollection',
-      features: page.map(feature => ({ ...feature, links: featureLinks(feature) })),
+      features: shown.map(entry => ({ ...entry.feature, links: featureLinks(entry.featureId) })),
       links,
       timeStamp: new Date().toISOString(),
-      numberReturned: page.length,
+      numberReturned: shown.length,
     };
-    if (outputs.numberMatched) {
-      const matched = Number(results.results.bindings[0]?.[outputs.numberMatched]?.value);
+    if (roles.outputs.includes('numberMatched')) {
+      const matched = Number(rows[0]?.numberMatched?.value);
       if (Number.isSafeInteger(matched)) envelope.numberMatched = matched;
-      else if (results.results.bindings.length === 0) envelope.numberMatched = 0;
+      else if (rows.length === 0) envelope.numberMatched = 0;
     }
     return reply.send(envelope);
   }
@@ -502,77 +575,11 @@ function lastValue(raw: string | string[] | undefined): string | undefined {
   return Array.isArray(raw) ? raw[raw.length - 1] : raw;
 }
 
-function titleOf(queryable: OgcQueryable | undefined): Record<string, string> {
-  return {
-    ...(queryable?.title ? { title: queryable.title } : {}),
-    ...(queryable?.description ? { description: queryable.description } : {}),
-  };
-}
-
-/** A feature id from a URL path: an absolute IRI as it is, else appended to `feature.base`. */
-function featureIriOf(ogc: OgcObject, featureId: string): string {
-  return /^[A-Za-z][A-Za-z0-9+.-]*:/.test(featureId) ? featureId : `${ogc.feature.base}${featureId}`;
-}
-
-/** The variables the `ogc` object fills, other than the feature and the queryables: never properties. */
-function paramVariables(ogc: OgcObject): string[] {
-  const p = ogc.params ?? {};
-  return [...(p.bbox ?? []), ...(p.datetime ?? []), p.skipGeometry, p.filter, p.cursor, p.limit, p.offset].filter(
-    (name): name is string => typeof name === 'string',
-  );
-}
-
-/** A queryable's value from the query string, parsed by its type. */
-function queryableValue(name: string, queryable: OgcQueryable, raw: string): unknown {
-  switch (queryable.type ?? 'string') {
-    case 'number': {
-      const value = Number(raw);
-      if (raw.trim() === '' || !Number.isFinite(value)) throw new OgcAnswer(400, `${name} must be a number.`);
-      return value;
-    }
-    case 'integer': {
-      if (!/^[-+]?\d+$/.test(raw.trim())) throw new OgcAnswer(400, `${name} must be a whole number.`);
-      return Number(raw);
-    }
-    case 'boolean':
-      return parseBoolean(name, raw);
-    case 'date-time':
-      return parseDatetime(raw).start;
-    case 'uri':
-      if (!/^[A-Za-z][A-Za-z0-9+.-]*:\S+$/.test(raw)) throw new OgcAnswer(400, `${name} must be an absolute IRI.`);
-      return raw;
-    default:
-      return raw;
-  }
-}
-
-/** The geometry field: `cql.geometryField`, else the index's one `LatLonField`. */
-function geometryFieldOf(ogc: OgcObject, fields: IndexField[] | null): string | null {
-  if (ogc.cql?.geometryField) return ogc.cql.geometryField;
-  const spatial = (fields ?? []).filter(field => field.type === 'LatLonField');
-  return spatial.length === 1 ? spatial[0]!.iri : null;
-}
-
-/**
- * A filter property as the index names it: `geometry` is the geometry field,
- * a name in `cql.fields` its IRI, an index field's local name its IRI, and a
- * field IRI stays. With the index fields known, any other name is a 400; and
- * when the `ogc` object lists queryables, only those are accepted.
- */
-function fieldIri(ogc: OgcObject, fields: IndexField[] | null, name: string): string {
-  if (name === 'geometry') {
-    const geometry = geometryFieldOf(ogc, fields);
-    if (!geometry) throw new OgcAnswer(500, 'This collection has no single geometry field in its index; set ogc.cql.geometryField.');
-    return geometry;
-  }
-  const mapped = ogc.cql?.fields?.[name];
-  if (mapped) return mapped;
-  if (!fields) return name;
-  if (fields.some(field => field.iri === name)) return name;
-  const allowed = !ogc.queryables || Boolean(ogc.queryables[name]);
-  const field = allowed ? fields.find(candidate => candidate.name === name) : undefined;
-  if (!field) throw new OgcAnswer(400, `filter: "${name}" is not a queryable of this collection.`);
-  return field.iri;
+/** A result row as plain values, by variable name. */
+function plainRow(binding: Record<string, { value: string } | undefined>): OgcCollectionRow {
+  const row: OgcCollectionRow = {};
+  for (const [name, term] of Object.entries(binding)) if (term) row[name] = term.value;
+  return row;
 }
 
 function errorText(body: string): string {
@@ -582,4 +589,36 @@ function errorText(body: string): string {
   } catch {
     return body;
   }
+}
+
+/** The SPARQL text with blank lines dropped and its layout tidied. Text that does not parse comes back with only the blank lines dropped. */
+function readableSparql(text: string): string {
+  const compact = text.replace(/^[ \t]*\n/gm, '');
+  try {
+    return formatText(compact, 'sparql');
+  } catch {
+    return compact;
+  }
+}
+
+/**
+ * values mode: the values of each queryable, from its URL parameter and from
+ * a CQL2-JSON `filter`. A queryable named in both keeps the values both allow.
+ */
+function chosenValues(
+  found: Record<string, OgcQueryable>,
+  names: string[],
+  fromParams: Array<{ name: string; value: unknown }>,
+  filterRaw: string | undefined,
+  lang: string | undefined,
+): Map<string, unknown[]> {
+  const chosen = new Map<string, unknown[]>(fromParams.map(({ name, value }) => [name, [value]]));
+  if (filterRaw === undefined) return chosen;
+  if (lang !== undefined && lang !== 'cql2-json') throw new OgcAnswer(400, 'filter-lang: this collection accepts filter-lang=cql2-json only.');
+  for (const [name, list] of cqlQueryableValues(parseCql2Json(filterRaw), new Set(names))) {
+    const typed = list.map(item => parseQueryableValue(name, found[name]?.type ?? 'string', String(item)));
+    const before = chosen.get(name);
+    chosen.set(name, before ? before.filter(value => typed.some(other => other === value)) : typed);
+  }
+  return chosen;
 }

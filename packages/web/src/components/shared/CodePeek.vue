@@ -75,6 +75,7 @@
         :model-value="content ?? ''"
         :extensions="fullExtensions"
         :style="{ width: '100%' }"
+        @ready="(payload) => { fullView = payload.view; }"
       />
     </div>
 
@@ -127,12 +128,12 @@
  * a test's expectation, passes its editor in the `full` slot: it collapses to
  * the same peek, and expands to that editor instead of a read-only view.
  */
-import { computed, nextTick, onBeforeUnmount, ref, useSlots, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useSlots, watch } from 'vue';
 import { Codemirror } from 'vue-codemirror';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import type { Extension } from '@codemirror/state';
-import { EditorState } from '@codemirror/state';
-import { EditorView, lineNumbers } from '@codemirror/view';
+import { EditorState, StateEffect, StateField } from '@codemirror/state';
+import { Decoration, EditorView, lineNumbers, type DecorationSet } from '@codemirror/view';
 import { rdfSyntaxHighlighting } from '@/lib/codemirrorHighlight';
 import { languageExtensionsFor } from '@/lib/codeLanguage';
 import CopyButton from './CopyButton.vue';
@@ -329,9 +330,44 @@ const peekExtensions = computed<Extension[]>(() => [
   }),
 ]);
 
+/*
+ * One marked line in the full view, set by `goToLine`: a band over the line a
+ * reader asked to see, such as where a query declares a variable.
+ */
+const markLine = StateEffect.define<number | null>();
+const markedLine = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, transaction) {
+    for (const effect of transaction.effects) {
+      if (!effect.is(markLine)) continue;
+      if (effect.value === null) return Decoration.none;
+      const line = transaction.state.doc.line(effect.value);
+      return Decoration.set([Decoration.line({ class: 'cm-peek-marked' }).range(line.from)]);
+    }
+    return marks;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+const fullView = shallowRef<EditorView | null>(null);
+
+/** Open the full view, then mark a 1-based line and scroll it into view. */
+async function goToLine(line: number) {
+  expanded.value = true;
+  await nextTick();
+  for (let tries = 0; !fullView.value && tries < 10; tries += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  const view = fullView.value;
+  if (!view || line < 1 || line > view.state.doc.lines) return;
+  const position = view.state.doc.line(line).from;
+  view.dispatch({ effects: [markLine.of(line), EditorView.scrollIntoView(position, { y: 'center' })] });
+}
+
+defineExpose({ goToLine });
+
 const fullExtensions = computed<Extension[]>(() => [
   ...language.value,
   ...readOnly,
+  markedLine,
   // Asked for explicitly rather than relied on from the defaults above: the
   // expanded view is the whole document, so its line numbers are the
   // document's and are worth having.
@@ -341,6 +377,7 @@ const fullExtensions = computed<Extension[]>(() => [
     '&': { backgroundColor: 'transparent' },
     '.cm-activeLine': { backgroundColor: 'transparent' },
     '.cm-activeLineGutter': { backgroundColor: 'transparent' },
+    '.cm-peek-marked': { backgroundColor: 'var(--action-surface)' },
   }),
 ]);
 </script>
