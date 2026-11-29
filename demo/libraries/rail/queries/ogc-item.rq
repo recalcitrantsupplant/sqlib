@@ -1,0 +1,23 @@
+PREFIX : <https://example.org/rail/>
+PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+
+SELECT ?featureId ?feature ?geometry ?name ?zone ?stepFree ?colour ?opened WHERE {
+  VALUES ?collectionId { UNDEF }
+  VALUES ?featureId { UNDEF }
+  BIND(IRI(CONCAT(STR(:), ?featureId)) AS ?feature)
+  {
+    BIND("stations" AS ?collectionId)
+    ?feature a :Station ;
+             :name ?name ;
+             :zone ?zone ;
+             :stepFree ?stepFree ;
+             geo:hasGeometry/geo:asWKT ?geometry .
+  } UNION {
+    BIND("lines" AS ?collectionId)
+    ?feature a :Line ;
+             :name ?name ;
+             :colour ?colour ;
+             :opened ?opened ;
+             :route/geo:asWKT ?geometry .
+  }
+}

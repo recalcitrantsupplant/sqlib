@@ -41,7 +41,7 @@ fi
   . "${root}/demo/server.env"
   set +a
   cd "${root}/packages/web"
-  NUXT_PUBLIC_API_BASE_URL=browser NUXT_APP_BASE_URL="${site_base}" pnpm exec nuxt generate
+  NUXT_PUBLIC_API_BASE_URL=browser NUXT_PUBLIC_OGC_MAP=true NUXT_APP_BASE_URL="${site_base}" pnpm exec nuxt generate
 )
 if [ "${out}" != "${root}/packages/web/.output/public" ]; then
   rm -rf "${out}"

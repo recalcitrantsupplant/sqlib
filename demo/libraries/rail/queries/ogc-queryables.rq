@@ -1,0 +1,26 @@
+PREFIX : <https://example.org/rail/>
+
+SELECT DISTINCT ?property ?type ?title ?value WHERE {
+  VALUES ?collectionId { UNDEF }
+  {
+    VALUES ?collectionId { "lines" "stations" }
+    BIND("nameContains" AS ?property)
+    BIND("string" AS ?type)
+    BIND("Name contains" AS ?title)
+  } UNION {
+    BIND("stations" AS ?collectionId)
+    BIND("zone" AS ?property)
+    BIND("integer" AS ?type)
+    BIND("Zone" AS ?title)
+    ?station a :Station ;
+             :zone ?value .
+  } UNION {
+    BIND("stations" AS ?collectionId)
+    BIND("stepFree" AS ?property)
+    BIND("boolean" AS ?type)
+    BIND("Step-free" AS ?title)
+    ?station a :Station ;
+             :stepFree ?value .
+  }
+}
+ORDER BY ?property ?value

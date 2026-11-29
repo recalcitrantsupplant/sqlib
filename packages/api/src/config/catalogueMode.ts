@@ -18,6 +18,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { getPublishedCatalogue, type PublishedCatalogue } from '../lib/publishedTools.js';
 import { normalizeRouteUrl } from './readOnly.js';
+import { isOgcServiceTarget } from '../lib/ogcServices.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -124,7 +125,7 @@ export async function registerPublishedModePlugin(
     const targetId = body?.targetId;
     const catalogue = getPublishedCatalogue();
     const pinned = catalogue.specs.some(spec => spec.targetId === targetId)
-      || catalogue.collections.some(c => c.tool.targetId === targetId || c.configTargetId === targetId);
+      || isOgcServiceTarget(targetId);
     // A published tool's `data` is RDF sent with the call; a stored graph named
     // by id is another entity, which the tool never reads.
     const onlyPostedData = body?.dataGraphs == null

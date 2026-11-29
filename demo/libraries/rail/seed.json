@@ -342,40 +342,51 @@
       "comment": "WKT points."
     },
     {
-      "id": "urn:sqlib:query:rail-station-facets",
-      "name": "Station queryable values (OGC)",
-      "description": "Each zone and step-free value of the stations. The Stations collection lists these as the enum of its zone and stepFree queryables.",
+      "id": "urn:sqlib:query:rail-ogc-collections",
+      "name": "Rail collections (OGC)",
+      "description": "The collections of the Rail OGC service, Lines and Stations, with their titles and extent. With ?collectionId it returns one collection, so it is the service's collection query too.",
       "tags": [
         "urn:sqlib:tag:rail-map"
       ],
       "defaultBackend": "urn:sqlib:backend:rail-features",
-      "file": "queries/station-facets.rq",
+      "file": "queries/ogc-collections.rq",
+      "comment": "Lines and stations.",
       "tool": false
     },
     {
-      "id": "urn:sqlib:query:rail-stations-features",
-      "name": "Stations (OGC)",
-      "description": "The Stations collection of OGC API Features: a point per station.",
+      "id": "urn:sqlib:query:rail-ogc-items",
+      "name": "Rail features (OGC)",
+      "description": "One page of the features of a collection of the Rail OGC service: a point per station, or a line through its stops per line. Filters by bbox, by a part of the name, and by station zone and step-free access.",
       "tags": [
         "urn:sqlib:tag:rail-map"
       ],
       "defaultBackend": "urn:sqlib:backend:rail-features",
-      "file": "queries/stations-features.rq",
-      "ogcFile": "ogc/stations.json",
-      "comment": "Points, bbox, name and paging.",
+      "file": "queries/ogc-items.rq",
+      "comment": "Points and line strings, bbox, name, zone, step-free and paging.",
       "tool": false
     },
     {
-      "id": "urn:sqlib:query:rail-lines-features",
-      "name": "Lines (OGC)",
-      "description": "The Lines collection of OGC API Features: a line string per line, through its stops in order.",
+      "id": "urn:sqlib:query:rail-ogc-item",
+      "name": "Rail feature (OGC)",
+      "description": "One feature of a collection of the Rail OGC service, by its id.",
       "tags": [
         "urn:sqlib:tag:rail-map"
       ],
       "defaultBackend": "urn:sqlib:backend:rail-features",
-      "file": "queries/lines-features.rq",
-      "ogcFile": "ogc/lines.json",
-      "comment": "Line strings, bbox, name and paging.",
+      "file": "queries/ogc-item.rq",
+      "comment": "A station or a line.",
+      "tool": false
+    },
+    {
+      "id": "urn:sqlib:query:rail-ogc-queryables",
+      "name": "Rail queryables (OGC)",
+      "description": "The queryables of each collection of the Rail OGC service, with their types and titles. Zone and step-free list every value the stations have, so a client can offer them as choices.",
+      "tags": [
+        "urn:sqlib:tag:rail-map"
+      ],
+      "defaultBackend": "urn:sqlib:backend:rail-features",
+      "file": "queries/ogc-queryables.rq",
+      "comment": "Name, zone and step-free.",
       "tool": false
     },
     {
@@ -461,6 +472,43 @@
       "defaultBackend": "urn:sqlib:backend:rail-operations",
       "file": "queries/operations-everything.rq",
       "comment": "First version."
+    }
+  ],
+  "ogcServices": [
+    {
+      "id": "urn:sqlib:ogc-service:rail",
+      "name": "Rail network",
+      "description": "The Rail lines and stations as OGC API Features collections.",
+      "path": "rail",
+      "collectionsQuery": "urn:sqlib:query:rail-ogc-collections",
+      "collectionQuery": "urn:sqlib:query:rail-ogc-collections",
+      "itemsQuery": "urn:sqlib:query:rail-ogc-items",
+      "itemQuery": "urn:sqlib:query:rail-ogc-item",
+      "queryablesQuery": "urn:sqlib:query:rail-ogc-queryables",
+      "backend": "urn:sqlib:backend:rail-features",
+      "pageSize": 10,
+      "pageSizeMax": 100,
+      "jsonLdContext": {
+        "name": {
+          "@id": "https://example.org/rail/name"
+        },
+        "zone": {
+          "@id": "https://example.org/rail/zone",
+          "@type": "http://www.w3.org/2001/XMLSchema#integer"
+        },
+        "stepFree": {
+          "@id": "https://example.org/rail/stepFree",
+          "@type": "http://www.w3.org/2001/XMLSchema#boolean"
+        },
+        "colour": {
+          "@id": "https://example.org/rail/colour"
+        },
+        "opened": {
+          "@id": "https://example.org/rail/opened",
+          "@type": "http://www.w3.org/2001/XMLSchema#integer"
+        }
+      },
+      "comment": "Stations and lines, with JSON-LD terms."
     }
   ],
   "ruleSets": [

@@ -1,0 +1,5 @@
+SELECT ?property ?type ?title WHERE {
+  BIND("name" AS ?property)
+  BIND("string" AS ?type)
+  BIND("Name" AS ?title)
+}
