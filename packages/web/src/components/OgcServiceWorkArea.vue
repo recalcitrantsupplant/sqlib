@@ -204,8 +204,53 @@
                 </FormField>
               </div>
               <InlineNote v-if="signatureError" tone="danger">{{ signatureError }}</InlineNote>
+            </section>
+
+            <template v-if="selectedSignature">
+              <section v-for="group in reservedGroups" :key="group.direction" class="editor-group">
+                <SectionLabel as="h4">{{ group.label }}</SectionLabel>
+                <ul class="reserved" :data-testid="`ogc-reserved-${group.direction}`">
+                  <li
+                    v-for="row in group.rows"
+                    :key="row.label"
+                    class="reserved-row"
+                    :class="{ 'reserved-row--absent': !row.present }"
+                    :title="`${row.meaning} ${row.required ? 'Required.' : 'Optional.'}`"
+                  >
+                    <CircleCheck v-if="row.present" :size="14" class="reserved-icon reserved-icon--present" />
+                    <CircleX v-else-if="row.required" :size="14" class="reserved-icon reserved-icon--missing" />
+                    <Circle v-else :size="14" class="reserved-icon" />
+                    <span class="mono">{{ row.label }}</span>
+                    <button
+                      v-if="row.line"
+                      type="button"
+                      class="line-link"
+                      :title="`Show line ${row.line}`"
+                      @click="showLine(row.line)"
+                    >L{{ row.line }}</button>
+                  </li>
+                </ul>
+              </section>
+              <section v-for="group in variableGroups" :key="group.label" class="editor-group">
+                <SectionLabel as="h4" :count="group.rows.length">{{ group.label }}</SectionLabel>
+                <ul class="reserved">
+                  <li v-for="row in group.rows" :key="row.name" class="reserved-row" :title="group.title">
+                    <span class="mono">?{{ row.name }}</span>
+                    <button
+                      v-if="row.line"
+                      type="button"
+                      class="line-link"
+                      :title="`Show line ${row.line}`"
+                      @click="showLine(row.line)"
+                    >L{{ row.line }}</button>
+                  </li>
+                </ul>
+              </section>
+            </template>
+
+            <section v-if="selectedQueryVersion" class="editor-group">
               <CodePeek
-                v-if="selectedQueryVersion"
+                ref="queryPeek"
                 label="SPARQL"
                 :content="selectedQueryVersion.queryString"
                 content-type="application/sparql-query"
@@ -213,33 +258,6 @@
                 :collapsed-lines="12"
                 test-id="ogc-slot-sparql"
               />
-            </section>
-
-            <section v-if="selectedSignature" class="editor-group">
-              <SectionLabel as="h4">Reserved names</SectionLabel>
-              <div class="chips">
-                <span
-                  v-for="chip in chipsOf(selectedSlot)"
-                  :key="chip.label"
-                  class="chip"
-                  :class="{ 'chip--missing': chip.state === 'missing' }"
-                  :title="chip.title"
-                >{{ chip.label }}</span>
-              </div>
-              <dl class="facts">
-                <template v-if="selectedSlot === 'items' || selectedSlot === 'item'">
-                  <dt>Properties</dt>
-                  <dd class="mono">{{ propertiesOf(selectedSignature).join(', ') || '—' }}</dd>
-                </template>
-                <template v-if="selectedSlot === 'items'">
-                  <dt>Queryables</dt>
-                  <dd class="mono">{{ queryablesOf(selectedSignature).join(', ') || '—' }}</dd>
-                </template>
-                <template v-else>
-                  <dt>Columns</dt>
-                  <dd class="mono">{{ selectedSignature.outputs.map((name) => `?${name}`).join(' ') || '—' }}</dd>
-                </template>
-              </dl>
             </section>
 
             <section v-if="(selectedSlot === 'collections' || selectedSlot === 'collection') && liveCollections.length" class="editor-group">
@@ -277,7 +295,7 @@
 
             <section v-if="selectedSlot === 'items'" class="editor-group">
               <div class="group-head">
-                <SectionLabel as="h4" :count="config.jsonLdContext.length">JSON-LD terms</SectionLabel>
+                <SectionLabel as="h4" :count="config.jsonLdContext.length" title="The IRI of each property in GeoJSON-LD responses.">JSON-LD terms</SectionLabel>
                 <button type="button" class="btn-compact add-button" data-testid="ogc-term-add" @click="addTerm">
                   <Plus :size="13" />
                   Add
@@ -359,7 +377,7 @@
  */
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
-import { CircleHelp, Info, Map as MapIcon, Plus, TriangleAlert, X } from '@lucide/vue';
+import { Circle, CircleCheck, CircleHelp, CircleX, Info, Map as MapIcon, Plus, TriangleAlert, X } from '@lucide/vue';
 // @ts-ignore - Nuxt auto-import
 import { useRuntimeConfig } from '#imports';
 import SaveBar from './shared/SaveBar.vue';
@@ -391,8 +409,11 @@ import {
   emptySlots,
   ogcMapUrl,
   ogcServiceUrl,
+  inputLine,
+  outputLine,
   propertiesOf,
   queryablesOf,
+  reservedRows,
   roleChips,
   validServicePath,
   versionBody,
@@ -755,6 +776,43 @@ const selectedVersions = computed(() =>
   [...(selectedPin.value ? versionsByQuery[selectedPin.value.queryId] ?? [] : [])].sort((a, b) => b.version - a.version),
 );
 const selectedQueryVersion = computed(() => (selectedSlot.value ? versionById.value.get(config.value[SLOT_FIELD[selectedSlot.value]]) ?? null : null));
+const queryPeek = ref<InstanceType<typeof CodePeek> | null>(null);
+function showLine(line: number) {
+  void queryPeek.value?.goToLine(line);
+}
+
+const reservedGroups = computed(() => {
+  const slot = selectedSlot.value;
+  const signature = selectedSignature.value;
+  if (!slot || !signature) return [];
+  const rows = reservedRows(slot, signature, selectedQueryVersion.value?.queryString ?? '');
+  return [
+    { direction: 'input', label: 'Inputs', rows: rows.filter((row) => row.direction === 'input') },
+    { direction: 'output', label: 'Outputs', rows: rows.filter((row) => row.direction === 'output') },
+  ].filter((group) => group.rows.length);
+});
+
+/** The properties of an items or item query, and the queryables of an items query, with their lines. */
+const variableGroups = computed(() => {
+  const slot = selectedSlot.value;
+  const signature = selectedSignature.value;
+  if (!signature || (slot !== 'items' && slot !== 'item')) return [];
+  const text = selectedQueryVersion.value?.queryString ?? '';
+  const groups = [{
+    label: 'Properties',
+    title: 'Returned as a property of each feature.',
+    rows: propertiesOf(signature).map((name) => ({ name, line: outputLine(text, name) })),
+  }];
+  if (slot === 'items') {
+    groups.push({
+      label: 'Queryables',
+      title: 'A filter parameter of the items request.',
+      rows: queryablesOf(signature).map((name) => ({ name, line: inputLine(text, name) })),
+    });
+  }
+  return groups.filter((group) => group.rows.length);
+});
+
 const selectedSignature = computed(() => (selectedSlot.value ? signatures[config.value[SLOT_FIELD[selectedSlot.value]]] ?? null : null));
 const itemProperties = computed(() => {
   const items = signatures[config.value.itemsQuery];
@@ -1419,21 +1477,8 @@ a.url-text:hover {
   color: var(--danger);
 }
 
-.facts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
-  font-size: var(--text-body);
-}
 
-.facts dt {
-  color: var(--ink-muted);
-}
 
-.facts dd {
-  margin: 0;
-}
 
 .mono {
   font-family: var(--font-mono);
@@ -1460,5 +1505,52 @@ a.url-text:hover {
 
 .live-table .numeric {
   text-align: right;
+}
+
+.reserved {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reserved-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-body);
+}
+
+.reserved-row--absent {
+  color: var(--ink-muted);
+}
+
+.reserved-icon {
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+
+.reserved-icon--present {
+  color: var(--success);
+}
+
+.reserved-icon--missing {
+  color: var(--danger);
+}
+
+.line-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--action);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  cursor: pointer;
+}
+
+.line-link:hover {
+  text-decoration: underline;
 }
 </style>

@@ -215,6 +215,126 @@ export function roleChips(slot: OgcSlot, signature: QuerySignature): RoleChip[] 
   return chips;
 }
 
+/* --------------------------------------------------------- reserved names */
+
+/** One reserved name of a slot, as the Configuration tab lists it. */
+export interface ReservedRow {
+  /** As written in the query: `?title`, `?minx ?miny ?maxx ?maxy`, `LIMIT 0001`. */
+  label: string;
+  direction: 'input' | 'output';
+  required: boolean;
+  /** Whether the query declares (input) or returns (output) it. */
+  present: boolean;
+  /** The 1-based line of the query that declares or binds it, when found. */
+  line: number | null;
+  /** One sentence on what the name does. */
+  meaning: string;
+}
+
+interface ReservedSpec {
+  names: string[];
+  direction: 'input' | 'output';
+  required?: boolean;
+  meaning: string;
+  /** For LIMIT and OFFSET, which are not variables. */
+  keyword?: 'LIMIT' | 'OFFSET';
+}
+
+const PATH_COLLECTION = 'The {collectionId} of the request path.';
+const RESERVED: Record<OgcSlot, ReservedSpec[]> = {
+  collections: [
+    { names: ['collectionId'], direction: 'output', required: true, meaning: "The collection's id, used in its URL." },
+    { names: ['title'], direction: 'output', meaning: "The collection's title." },
+    { names: ['description'], direction: 'output', meaning: "The collection's description." },
+    { names: BBOX, direction: 'output', meaning: "The collection's spatial extent: a WGS 84 bounding box, in longitude and latitude." },
+    { names: DATETIME, direction: 'output', meaning: "The collection's temporal extent: its first and last date or time." },
+  ],
+  collection: [
+    { names: ['collectionId'], direction: 'input', required: true, meaning: PATH_COLLECTION },
+    { names: ['collectionId'], direction: 'output', required: true, meaning: "The collection's id, used in its URL." },
+    { names: ['title'], direction: 'output', meaning: "The collection's title." },
+    { names: ['description'], direction: 'output', meaning: "The collection's description." },
+    { names: BBOX, direction: 'output', meaning: "The collection's spatial extent: a WGS 84 bounding box, in longitude and latitude." },
+    { names: DATETIME, direction: 'output', meaning: "The collection's temporal extent: its first and last date or time." },
+  ],
+  items: [
+    { names: ['collectionId'], direction: 'input', meaning: PATH_COLLECTION },
+    { names: BBOX, direction: 'input', meaning: 'The bbox parameter of the request.' },
+    { names: DATETIME, direction: 'input', meaning: 'The datetime parameter of the request: the start and end of the interval.' },
+    { names: ['1'], keyword: 'LIMIT', direction: 'input', meaning: 'The limit parameter of the request, plus one to find the next page.' },
+    { names: ['2'], keyword: 'OFFSET', direction: 'input', meaning: 'Where the page starts, for paging by offset.' },
+    { names: ['skipGeometry'], direction: 'input', meaning: 'true when the request asks for features without their geometry.' },
+    { names: ['filter'], direction: 'input', meaning: 'The CQL2 filter of the request, passed to the query as text.' },
+    { names: ['cursor'], direction: 'input', meaning: 'Where the page starts, for paging by cursor with a CQL2 filter.' },
+    { names: ['featureId'], direction: 'output', required: true, meaning: "The feature's id, used in its URL." },
+    { names: ['feature'], direction: 'output', meaning: "The feature's IRI, written as its GeoJSON id." },
+    { names: ['geometry'], direction: 'output', meaning: "The feature's geometry, as a WKT or GeoJSON literal." },
+    { names: ['numberMatched'], direction: 'output', meaning: 'How many features match the request, in every row.' },
+    { names: ['nextCursor'], direction: 'output', meaning: 'Where the next page starts, for paging by cursor.' },
+  ],
+  item: [
+    { names: ['featureId'], direction: 'input', required: true, meaning: 'The {featureId} of the request path.' },
+    { names: ['collectionId'], direction: 'input', meaning: PATH_COLLECTION },
+    { names: ['featureId'], direction: 'output', required: true, meaning: "The feature's id, used in its URL." },
+    { names: ['feature'], direction: 'output', meaning: "The feature's IRI, written as its GeoJSON id." },
+    { names: ['geometry'], direction: 'output', meaning: "The feature's geometry, as a WKT or GeoJSON literal." },
+  ],
+  queryables: [
+    { names: ['collectionId'], direction: 'input', meaning: "The {collectionId} of the request path, to list one collection's queryables." },
+    { names: ['property'], direction: 'output', required: true, meaning: 'The name of a queryable: a VALUES variable of the items query.' },
+    { names: ['type'], direction: 'output', meaning: "The queryable's JSON Schema type, such as string or integer." },
+    { names: ['title'], direction: 'output', meaning: "The queryable's title." },
+    { names: ['value'], direction: 'output', meaning: 'One allowed value. Several rows give the queryable an enum.' },
+  ],
+};
+
+const escapeName = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The 1-based line of the first line that matches, or null. */
+function firstLine(lines: string[], pattern: RegExp): number | null {
+  const index = lines.findIndex((line) => pattern.test(line.replace(/#.*$/, '')));
+  return index < 0 ? null : index + 1;
+}
+
+/** Where a query declares a VALUES input. */
+export function inputLine(queryText: string, name: string): number | null {
+  return firstLine(queryText.split('\n'), new RegExp(`\\bVALUES\\b[^{]*\\?${escapeName(name)}\\b`, 'i'));
+}
+
+/** Where a query binds an output: its `AS ?name`, else the SELECT line that names it, else its first use. */
+export function outputLine(queryText: string, name: string): number | null {
+  const lines = queryText.split('\n');
+  const variable = `\\?${escapeName(name)}\\b`;
+  return firstLine(lines, new RegExp(`\\bAS\\s+${variable}`, 'i'))
+    ?? firstLine(lines, new RegExp(`\\bSELECT\\b.*${variable}`, 'i'))
+    ?? firstLine(lines, new RegExp(variable));
+}
+
+/** The reserved names of a slot, inputs first, each required one before the optional ones. */
+export function reservedRows(slot: OgcSlot, signature: QuerySignature, queryText: string): ReservedRow[] {
+  const outputs = new Set(signature.outputs);
+  const tableOf = (names: string[]) => signature.valuesInputs.find((table) => table.length === names.length && names.every((name) => table.includes(name)));
+  const rows = RESERVED[slot].map((spec): ReservedRow => {
+    const label = spec.keyword ? `${spec.keyword} 000${spec.names[0]}` : spec.names.map((name) => `?${name}`).join(' ');
+    let present: boolean;
+    let line: number | null = null;
+    if (spec.keyword) {
+      const params = spec.keyword === 'LIMIT' ? signature.limitParameters : signature.offsetParameters;
+      present = params.includes(spec.names[0]!);
+      if (present) line = firstLine(queryText.split('\n'), new RegExp(`\\b${spec.keyword}\\s+0+${spec.names[0]}\\b`, 'i'));
+    } else if (spec.direction === 'input') {
+      present = Boolean(tableOf(spec.names));
+      if (present) line = inputLine(queryText, spec.names[0]!);
+    } else {
+      present = spec.names === DATETIME ? spec.names.some((name) => outputs.has(name)) : spec.names.every((name) => outputs.has(name));
+      if (present) line = outputLine(queryText, spec.names.find((name) => outputs.has(name))!);
+    }
+    return { label, direction: spec.direction, required: Boolean(spec.required), present, line, meaning: spec.meaning };
+  });
+  const rank = (row: ReservedRow) => (row.direction === 'input' ? 0 : 2) + (row.required ? 0 : 1);
+  return rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row);
+}
+
 /* ------------------------------------------------------------------- URLs */
 
 /** Where a service is served: `{API base}/ogc/{path}`. */

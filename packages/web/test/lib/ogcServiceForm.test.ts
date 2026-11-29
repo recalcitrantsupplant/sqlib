@@ -7,6 +7,7 @@ import {
   ogcServiceUrl,
   propertiesOf,
   queryablesOf,
+  reservedRows,
   roleChips,
   validServicePath,
   versionBody,
@@ -104,5 +105,34 @@ describe('ogcServiceUrl and ogcMapUrl', () => {
     expect(ogcMapUrl(demo, 'rail')).toBe('/map/?service=rail');
     expect(ogcMapUrl({ ...demo, mapBundled: false }, 'rail')).toBeNull();
     expect(ogcMapUrl({ ...demo, apiBaseUrl: 'https://api.example.org' }, 'rail')).toBeNull();
+  });
+});
+
+describe('reservedRows', () => {
+  const text = [
+    'SELECT ?collectionId ?title WHERE {',
+    '  VALUES ?collectionId { UNDEF }',
+    '  ?c <https://example.org/title> ?title .',
+    '}',
+  ].join('\n');
+  const signature: QuerySignature = { outputs: ['collectionId', 'title'], valuesInputs: [['collectionId']], limitParameters: [], offsetParameters: [] };
+
+  it('lists inputs before outputs, required before optional, with the line of each', () => {
+    const rows = reservedRows('collection', signature, text);
+    expect(rows.map((row) => [row.direction, row.label, row.required, row.present, row.line])).toEqual([
+      ['input', '?collectionId', true, true, 2],
+      ['output', '?collectionId', true, true, 1],
+      ['output', '?title', false, true, 1],
+      ['output', '?description', false, false, null],
+      ['output', '?minx ?miny ?maxx ?maxy', false, false, null],
+      ['output', '?datetimeStart ?datetimeEnd', false, false, null],
+    ]);
+  });
+
+  it('marks a missing required input, and finds LIMIT by its keyword', () => {
+    const item = reservedRows('item', { ...signature, valuesInputs: [] }, text);
+    expect(item.find((row) => row.direction === 'input' && row.label === '?featureId')).toMatchObject({ required: true, present: false });
+    const paged = reservedRows('items', { ...items, outputs: ['featureId'] }, 'SELECT ?featureId WHERE { }\nLIMIT 0001\nOFFSET 0002');
+    expect(paged.find((row) => row.label === 'LIMIT 0001')).toMatchObject({ present: true, line: 2 });
   });
 });
