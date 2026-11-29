@@ -469,3 +469,30 @@ describe('one lifecycle, every section', () => {
     expect(restored.state.body).toBe(EDITED);
   });
 });
+
+describe('the edit count in the model', () => {
+  function typeAll(start: EntityLifecycleState, bodies: string[]) {
+    let state = start;
+    const effects = [];
+    for (const body of bodies) {
+      const result = applyCommand(state, { type: 'type', body });
+      state = result.state;
+      effects.push(...result.effects);
+    }
+    return { state, effects };
+  }
+
+  it('counts an edit back to an earlier body as that edit, in the state and the save-draft effect', () => {
+    const { state, effects } = typeAll(savedWith([V1]), ['SELECT 1 a', 'SELECT 1 ab', 'SELECT 1 a']);
+    expect(state.draft?.edits).toBe(1);
+    expect(effects.at(-1)).toEqual({ type: 'save-draft', body: 'SELECT 1 a', edits: 1 });
+    expect(checkInvariants(state)).toEqual([]);
+  });
+
+  it('removes the draft when the edits go back to the saved body, and counts from 1 after', () => {
+    let { state } = typeAll(savedWith([V1]), ['SELECT 1 a', 'SELECT 1 ab', V1]);
+    expect(state.draft).toBeNull();
+    ({ state } = typeAll(state, ['SELECT 1 ab']));
+    expect(state.draft?.edits).toBe(1);
+  });
+});

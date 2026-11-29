@@ -63,13 +63,15 @@ export interface ArgumentSetDraft {
   scalarBindings: ArgumentScalarBinding[];
   /** Autosaves since the record began — what the `Draft · 2 edits` pill counts. */
   edits: number;
+  /** Fingerprints of the bodies of the latest edits (`lib/editTrail.ts`). */
+  trail?: string[];
   createdAt: string;
   updatedAt: string;
 }
 
 export type ArgumentSetDraftInput =
-  Omit<ArgumentSetDraft, 'edits' | 'createdAt' | 'updatedAt' | 'description' | 'basedOn' | 'basedOnVersion'>
-  & Partial<Pick<ArgumentSetDraft, 'edits' | 'createdAt' | 'updatedAt' | 'description' | 'basedOn' | 'basedOnVersion'>>;
+  Omit<ArgumentSetDraft, 'edits' | 'trail' | 'createdAt' | 'updatedAt' | 'description' | 'basedOn' | 'basedOnVersion'>
+  & Partial<Pick<ArgumentSetDraft, 'edits' | 'trail' | 'createdAt' | 'updatedAt' | 'description' | 'basedOn' | 'basedOnVersion'>>;
 
 /** The argument-set half of a callable record, as `save` writes it. */
 interface ArgumentSetBody {
@@ -105,6 +107,7 @@ function toArgumentSetDraft(record: CallableDraft): ArgumentSetDraft {
     tupleBindings: asArray<ArgumentTupleBinding>(body.tupleBindings),
     scalarBindings: asArray<ArgumentScalarBinding>(body.scalarBindings),
     edits: typeof record.edits === 'number' ? record.edits : 0,
+    trail: record.trail,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
@@ -181,6 +184,7 @@ export function useArgumentSetDrafts() {
       outputs: [],
       basedOn: input.basedOn ?? previous?.basedOn ?? null,
       edits: input.edits ?? (previous ? previous.edits + 1 : 0),
+      trail: input.trail ?? previous?.trail,
       createdAt: input.createdAt ?? previous?.createdAt ?? now,
       updatedAt: input.updatedAt ?? now,
     });

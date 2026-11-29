@@ -28,6 +28,7 @@
 import { ref, computed, type Ref } from 'vue';
 import type { Covers } from './exhaustiveDomain';
 import type { CallableType, ResultKind } from '../lib/callables';
+import { readTrail } from '../lib/editTrail';
 
 const STORAGE_KEY = 'sparql-query-lib-callable-drafts';
 
@@ -98,6 +99,12 @@ export interface CallableDraft {
    * and "you have made three changes since v3" is not.
    */
   edits: number;
+  /**
+   * Fingerprints of the bodies of the latest edits (`lib/editTrail.ts`). An
+   * edit back to one of them sets `edits` back to that edit's number. Absent on
+   * records written before it existed, and on scratch records.
+   */
+  trail?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -151,6 +158,7 @@ function normalize(draft: CallableDraft): CallableDraft {
     section,
     body: section === 'query' ? (draft.queryString ?? null) : (draft.body ?? null),
     edits: typeof draft.edits === 'number' ? draft.edits : 0,
+    trail: readTrail(draft.trail),
     createdAt: typeof draft.createdAt === 'string' ? draft.createdAt : updatedAt,
     updatedAt,
   };
@@ -402,6 +410,7 @@ export function useCallableDrafts(libraryId?: Ref<string | null> | null) {
       queryString,
       body: section === 'query' ? queryString : (draft.body ?? previous?.body ?? null),
       edits: draft.edits ?? previous?.edits ?? 0,
+      trail: draft.trail ?? previous?.trail,
       createdAt: draft.createdAt ?? previous?.createdAt ?? now,
       updatedAt: draft.updatedAt ?? now,
     });

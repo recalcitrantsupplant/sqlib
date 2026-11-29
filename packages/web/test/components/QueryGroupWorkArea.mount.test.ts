@@ -158,3 +158,51 @@ describe('QueryGroupWorkArea — a saved group, mounted against the API', () => 
     expect(wrapper.text()).toContain('http://example.org/Hobart');
   });
 });
+
+describe('QueryGroupWorkArea — the unsaved-edit count', () => {
+  const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  /** Past the canvas history's settle time and the draft's debounce. */
+  const settle = async () => { await wait(650); await flushPromises(); };
+
+  function pill(wrapper: Awaited<ReturnType<typeof mountSaved>>): string | null {
+    const found = wrapper.find('[data-testid="draft-pill"]');
+    return found.exists() ? found.text().trim() : null;
+  }
+
+  function moveQueryNode(wrapper: Awaited<ReturnType<typeof mountSaved>>, by: number) {
+    const vm = wrapper.vm as unknown as { nodes: Array<{ id: string; position: { x: number; y: number } }> };
+    vm.nodes = vm.nodes.map((node) => (node.id === IDS.queryNode
+      ? { ...node, position: { x: node.position.x + by, y: node.position.y } }
+      : node));
+  }
+
+  it('counts an undo as going back to the earlier edit, and clears at the saved canvas', async () => {
+    const wrapper = await mountSaved();
+    await settle();
+    expect(pill(wrapper)).toBeNull();
+
+    moveQueryNode(wrapper, 100);
+    await settle();
+    expect(pill(wrapper)).toBe('1 unsaved edit');
+
+    moveQueryNode(wrapper, 100);
+    await settle();
+    expect(pill(wrapper)).toBe('2 unsaved edits');
+
+    await wrapper.get('[aria-label="Undo"]').trigger('click');
+    await settle();
+    expect(pill(wrapper)).toBe('1 unsaved edit');
+
+    await wrapper.get('[aria-label="Redo"]').trigger('click');
+    await settle();
+    expect(pill(wrapper)).toBe('2 unsaved edits');
+
+    await wrapper.get('[aria-label="Undo"]').trigger('click');
+    await settle();
+    await wrapper.get('[aria-label="Undo"]').trigger('click');
+    await settle();
+    expect(pill(wrapper)).toBeNull();
+    expect(wrapper.find('[data-testid="discard-draft"]').exists()).toBe(false);
+    wrapper.unmount();
+  }, 15_000);
+});

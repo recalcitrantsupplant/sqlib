@@ -115,7 +115,6 @@
       @pane-click="onPaneClick"
       @node-context-menu="onNodeContextMenu"
       @node-drag-start="dropStaleEdgeRoutes"
-      @node-drag-stop="noteCanvasEdit"
       @nodes-change="onNodesChange"
     >
       <Background :pattern-color="graphPattern" :gap="16" />
@@ -1698,13 +1697,11 @@ const canvasFingerprint = computed(() => {
 });
 
 const savedFingerprint = ref<string | null>(null);
-const editsSinceLoad = ref(0);
 
 watch(versions.loadCount, async () => {
   // A queued draft write would now read the version just loaded, not the edits.
   groupDraft.cancelDraftSave();
   savedFingerprint.value = null;
-  editsSinceLoad.value = 0;
   await nextTick();
   await nextTick();
   // A version with old Start ports differs from what a save would write, so it
@@ -1788,14 +1785,6 @@ const hasUnsavedEdits = computed(() =>
   && canvasFingerprint.value !== savedFingerprint.value,
 );
 
-watch(() => graph.currentGraphState.value, () => {
-  if (savedFingerprint.value !== null) editsSinceLoad.value += 1;
-});
-
-function noteCanvasEdit() {
-  if (savedFingerprint.value !== null) editsSinceLoad.value += 1;
-}
-
 /* ------------------------------------------------------------------ *
  * The draft
  *
@@ -1838,6 +1827,7 @@ const groupDraft = useEntityDraft<GroupDraftBody>({
     io.resetDrafts();
   },
   matchesSaved: () => !hasUnsavedEdits.value,
+  fingerprint: () => `${versions.selectedVersionId.value ?? ''}|${canvasFingerprint.value ?? ''}`,
 });
 
 watch(canvasFingerprint, () => {
@@ -1869,9 +1859,13 @@ function offerStoredDraft() {
   });
 }
 
-/** An estimate: one per command or drag, never fewer than one while changed. */
+/**
+ * The draft's edit count, so an undo back to an earlier canvas counts as that
+ * edit. Never fewer than one while changed: the first edit is written to the
+ * draft after the debounce.
+ */
 const unsavedEditCount = computed(() => (hasUnsavedEdits.value
-  ? Math.max(1, editsSinceLoad.value, groupDraft.editCount.value)
+  ? Math.max(1, groupDraft.editCount.value)
   : 0));
 
 /** Put the version on screen back, and throw the draft away. */
@@ -2350,7 +2344,6 @@ function applyCanvasSnapshot(snapshot: CanvasSnapshot) {
   nodes.value = snapshot.nodes.map((node) => ({ ...node, position: { ...node.position } }));
   edges.value = snapshot.edges.map((edge) => ({ ...edge }));
   inputTuples.value = JSON.parse(JSON.stringify(snapshot.inputTuples)) as TupleDefinition[];
-  noteCanvasEdit();
 }
 
 function undoCanvas(): boolean {

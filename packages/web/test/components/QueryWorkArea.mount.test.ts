@@ -230,3 +230,60 @@ describe('QueryWorkArea — a saved query, mounted against the API', () => {
     expect(wrapper.text()).toContain('http://example.org/France');
   });
 });
+
+describe('QueryWorkArea — the unsaved-edit count', () => {
+  /** Type into the editor and let the draft's debounce pass. */
+  async function typeText(wrapper: Awaited<ReturnType<typeof mountSaved>>, text: string) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await wrapper.get('textarea[aria-label="Query editor"]').setValue(text);
+    vi.advanceTimersByTime(1000);
+    vi.useRealTimers();
+    await flushPromises();
+  }
+
+  function pill(wrapper: Awaited<ReturnType<typeof mountSaved>>): string | null {
+    const found = wrapper.find('[data-testid="draft-pill"]');
+    return found.exists() ? found.text().trim() : null;
+  }
+
+  it('leaves the count as it was after a space is typed and deleted', async () => {
+    const wrapper = await mountSaved();
+    await typeText(wrapper, EDITED_TEXT);
+    expect(pill(wrapper)).toBe('1 unsaved edit');
+
+    await typeText(wrapper, `${EDITED_TEXT} `);
+    expect(pill(wrapper)).toBe('2 unsaved edits');
+    await typeText(wrapper, EDITED_TEXT);
+    expect(pill(wrapper)).toBe('1 unsaved edit');
+  });
+
+  it('clears the count, Discard and Save when the text goes back to the saved version', async () => {
+    const wrapper = await mountSaved();
+    await typeText(wrapper, EDITED_TEXT);
+    await typeText(wrapper, `${EDITED_TEXT} LIMIT 5`);
+    expect(pill(wrapper)).toBe('2 unsaved edits');
+
+    await typeText(wrapper, QUERY_TEXT);
+    expect(pill(wrapper)).toBeNull();
+    expect(wrapper.find('[data-testid="discard-draft"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined();
+  });
+
+  it('counts from 1 again after a save', async () => {
+    const wrapper = await mountSaved();
+    api().responses.createQueryVersion = (id: string) => ({
+      data: { ...expanded({ ...versionTwo, id: 'urn:sqlib:query-version:countries-3', version: 3, queryString: EDITED_TEXT, isPartOf: id }), iriMap: {} },
+      etag: '"v3"',
+    });
+    await typeText(wrapper, `${EDITED_TEXT} `);
+    await typeText(wrapper, EDITED_TEXT);
+    expect(pill(wrapper)).toBe('2 unsaved edits');
+
+    await wrapper.get('[data-testid="save"]').trigger('click');
+    await flushPromises();
+    expect(pill(wrapper)).toBeNull();
+
+    await typeText(wrapper, `${EDITED_TEXT} `);
+    expect(pill(wrapper)).toBe('1 unsaved edit');
+  });
+});
