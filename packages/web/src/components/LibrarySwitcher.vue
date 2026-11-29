@@ -75,7 +75,7 @@
         <span class="option-mark" aria-hidden="true">{{ initialOf(library.name) }}</span>
         <span class="option-text">
           <span class="option-name">{{ library.name }}</span>
-          <span v-if="library.description" class="option-meta">{{ library.description }}</span>
+          <span v-if="library.description" class="option-meta">{{ libraryDescriptionSummary(library.description) }}</span>
         </span>
         <Check :size="12" :class="['option-check', { hidden: library.id !== activeLibraryId }]" />
       </DropdownMenuItem>
@@ -153,6 +153,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 import { Check, ChevronsUpDown, Plus } from '@lucide/vue';
+import { libraryDescriptionSummary } from '../lib/libraryDescription';
 import {
   DropdownMenu,
   DropdownMenuContent,
