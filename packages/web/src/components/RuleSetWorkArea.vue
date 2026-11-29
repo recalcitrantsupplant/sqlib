@@ -158,6 +158,7 @@
                 :parse-error="parseError"
                 :rule-count="analysis?.ruleCount ?? 0"
                 :data-block-count="analysis?.dataBlockCount ?? 0"
+                :counts-pending="!analysis && validationState !== 'error' && srlDocument.trim().length > 0"
                 :strata-count="stratification?.strataCount ?? 0"
                 :stratified="stratification?.stratified ?? true"
                 @focus-stratification="focusTab('stratification')"
@@ -207,6 +208,7 @@
         :tuple-set-options="tupleSetOptions"
         :tuple-declarations="tupleDeclarations"
         :data-graph-options="dataGraphOptions"
+        :data-graph-options-pending="dataGraphOptionsPending"
         :saved-tuple-preview="savedTuplePreview"
         :saved-data-preview="savedDataPreview"
         :saving-tuples="savingTupleSet"
@@ -316,6 +318,10 @@ import { parseTupleDeclarations } from '../lib/tupleSetLabels';
 import { rdfSyntaxHighlighting } from '../lib/codemirrorHighlight';
 import type { Library, RuleSetUpdateInput } from '@sparql-query-lib/contracts';
 import { NO_STAMPS, stampsOf, type EntityStamps } from '@/lib/entityStamps';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 // Bound rather than written inline: vue-tsc 3.3.12 misreads a literal `<…>` in
 // a static attribute and loses the slot props that follow it.
@@ -1444,7 +1450,8 @@ const loadRuleSet = async (id: string) => {
     void ensureLibraryPresent(ruleSetLibraryId.value ?? null);
     await loadRuleSetVersions(ruleSet.id, versionsRequest);
     await loadDocumentForSelectedVersion(documentRequest);
-    void applyDataGraphOnOpen(ruleSet.id);
+    // Awaited, so the rule set counts as loaded only once its data pick is in place.
+    await applyDataGraphOnOpen(ruleSet.id).catch(() => {});
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load rule set';
     console.error('[RuleSetWorkArea] Failed to load rule set:', error);
@@ -1929,8 +1936,11 @@ watch(
     // A draft has no entity to load, and resetting would wipe the document the
     // scratch record just hydrated.
     if (isScratch.value) return;
-    if (id) loadRuleSet(id);
-    else resetState();
+    if (id) void recordPane.track(id, loadRuleSet(id));
+    else {
+      recordPane.cancel();
+      resetState();
+    }
   },
   { immediate: true },
 );
@@ -1956,10 +1966,19 @@ watch(selectedVersionId, (versionId, previous) => {
  * version is a real need for a saved Test (issue #152), which names a version
  * id directly; it is not what the run bar on an editor is for.
  */
+/** The library `dataGraphOptions` answered for. Until then a saved pick has no name yet. */
+const dataGraphOptionsFor = ref<string | null | undefined>(undefined);
+/** The library whose data graphs this rule set offers. */
+const dataGraphLibrary = computed(() =>
+  (isScratch.value ? activeLibraryId.value : (ruleSetLibraryId.value || activeLibraryId.value)) ?? null);
+/** A saved pick's name is not known yet: the options for its library have not answered. */
+const dataGraphOptionsPending = computed(() => dataGraphOptionsFor.value !== dataGraphLibrary.value);
+
 async function loadDataGraphOptions() {
-  const libraryId = isScratch.value ? activeLibraryId.value : (ruleSetLibraryId.value || activeLibraryId.value);
+  const libraryId = dataGraphLibrary.value;
   if (!libraryId) {
     dataGraphOptions.value = [];
+    dataGraphOptionsFor.value = null;
     return;
   }
   try {
@@ -1988,6 +2007,8 @@ async function loadDataGraphOptions() {
     // inline data still works, and so does running with no data graph at all.
     console.warn('[RuleSetWorkArea] Failed to load data graphs:', error);
     dataGraphOptions.value = [];
+  } finally {
+    dataGraphOptionsFor.value = libraryId;
   }
 }
 
@@ -2125,6 +2146,8 @@ const runInputs = computed<RunBarPick[]>(() => [
     kind: 'data',
     value: dataSummary.value,
     empty: !dataSummary.value,
+    pending: !dataSummary.value && dataSource.value === 'saved' && !!dataGraphVersionId.value
+      && dataGraphOptionsPending.value,
     icon: 'data',
     title: dataSummary.value
       ? `Data graph: ${dataSummary.value} — open the Inputs tab to change it`
@@ -2364,8 +2387,8 @@ async function saveInlineDataGraph() {
   }
 }
 
+// The rule set itself is loaded by the immediate watcher on `ruleSetId`.
 onMounted(() => {
-  if (props.ruleSetId && !isScratch.value) loadRuleSet(props.ruleSetId);
   void loadDataGraphOptions();
   void loadTupleSetOptions();
 });

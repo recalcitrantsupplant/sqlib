@@ -131,10 +131,11 @@ describe('BackendListSidebar', () => {
     expect(wrapper.findAll('[data-testid="backend-row"]')).toHaveLength(3);
   });
 
-  it('says it is loading before the first list arrives', () => {
+  it('shows placeholder rows before the first list arrives', () => {
     const wrapper = mountSidebar({ backends: [], loading: true });
 
-    expect(wrapper.text()).toContain('Loading backends');
+    expect(wrapper.find('[data-testid="loading-rows"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('No backends');
   });
 
   it('says so when there are no backends at all', () => {

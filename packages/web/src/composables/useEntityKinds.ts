@@ -25,6 +25,7 @@ import { useDataGraphsStore } from './useDataGraphsStore';
 import { useTupleSetsStore } from './useTupleSetsStore';
 import { useArgumentSetsStore } from './useArgumentSetsStore';
 import type { SectionItemType } from '../lib/sections';
+import type { LoadStatus } from '../lib/loadState';
 
 /**
  * The fields every saved kind carries, as the readers of this module need
@@ -76,6 +77,22 @@ export function useEntityKinds() {
     }
   }
 
+  /** Where a kind's list is in its load. See `lib/loadState.ts`. */
+  function statusOfKind(type: SectionItemType): LoadStatus {
+    switch (type) {
+      case 'query': return queriesStore.status.value;
+      case 'queryGroup': return queryGroupsStore.status.value;
+      case 'ruleSet': return ruleSetsStore.status.value;
+      case 'benchmark': return benchmarksStore.status.value;
+      case 'etlJob': return etlJobsStore.status.value;
+      case 'test': return testsStore.status.value;
+      case 'dataGraph': return dataGraphsStore.status.value;
+      case 'tupleSet': return tupleSetsStore.status.value;
+      case 'argumentSet': return argumentSetsStore.status.value;
+      default: return 'ready';
+    }
+  }
+
   /** Load whatever a kind lists. The artifact tree used to do this. */
   function loadKind(type: SectionItemType, options: { library?: string | null } = {}): Promise<unknown> {
     switch (type) {
@@ -94,7 +111,7 @@ export function useEntityKinds() {
     }
   }
 
-  return { entitiesOfKind, loadKind };
+  return { entitiesOfKind, statusOfKind, loadKind };
 }
 
 /**

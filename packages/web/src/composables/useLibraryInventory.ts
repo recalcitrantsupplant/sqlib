@@ -31,6 +31,7 @@ import type { RailSection } from '../lib/railSections';
 import { isInLibrary, useEntityKinds, type KindEntity } from './useEntityKinds';
 import { useBackendsStore } from './useBackendsStore';
 import { useFeatureFlags } from './useFeatureFlags';
+import type { LoadStatus } from '../lib/loadState';
 
 /** How many of one rail section's thing the library holds. */
 export type SectionCounts = Partial<Record<RailSection, number>>;
@@ -102,6 +103,13 @@ export function useLibraryInventory(libraryId: Ref<string | null>) {
   const { isEnabled } = useFeatureFlags();
 
   const loading = ref(false);
+  /** The library the counts were last loaded for. `undefined` before the first load. */
+  const loadedFor = ref<string | null | undefined>(undefined);
+  /** Ready only for the library on screen, so a switch never shows the old library's counts. */
+  const status = computed<LoadStatus>(() => {
+    if (loadedFor.value !== undefined && loadedFor.value === libraryId.value) return 'ready';
+    return loading.value ? 'loading' : 'idle';
+  });
 
   /** The sections this deployment has, in the order `sections.ts` declares them. */
   const countedSections = computed(() =>
@@ -166,6 +174,7 @@ export function useLibraryInventory(libraryId: Ref<string | null>) {
    * the landing screen's job is to draw what it can name.
    */
   async function load(): Promise<void> {
+    const library = libraryId.value;
     loading.value = true;
     try {
       const work: Array<Promise<unknown>> = [];
@@ -178,6 +187,7 @@ export function useLibraryInventory(libraryId: Ref<string | null>) {
         work.push(backendsStore.loadBackends().catch(() => undefined));
       }
       await Promise.all(work);
+      if (libraryId.value === library) loadedFor.value = library;
     } finally {
       loading.value = false;
     }
@@ -188,5 +198,5 @@ export function useLibraryInventory(libraryId: Ref<string | null>) {
   // a switch reloads rather than refilters.
   watch(libraryId, () => { void load(); });
 
-  return { counts, totalItems, activity, loading, load };
+  return { counts, totalItems, activity, loading, status, load };
 }

@@ -18,6 +18,7 @@ import { useRuntimeConfig } from '#imports';
 import { deriveIfMatchToken, sendGuarded } from './createVersionedEntityStore';
 import { authorizedFetch } from './authorizedFetch';
 import type { StoredEtlExecution } from '../lib/recordedRuns';
+import { statusOf, type LoadStatus } from '../lib/loadState';
 
 /** A column of the SQL result, and the RDF term it becomes. */
 export interface EtlColumnMapping {
@@ -67,6 +68,8 @@ interface EtlJobsState {
   items: EtlJob[];
   loading: boolean;
   error: string | null;
+  /** True once a load has returned the server's list. */
+  loaded: boolean;
   versions: Record<string, EtlJobVersion[]>;
   /** If-Match tokens per job, for the guarded PATCH. */
   concurrency: Record<string, string | null>;
@@ -76,6 +79,7 @@ const state = reactive<EtlJobsState>({
   items: [],
   loading: false,
   error: null,
+  loaded: false,
   versions: {},
   concurrency: {},
 });
@@ -140,6 +144,7 @@ export function useEtlJobsStore() {
     state.error = null;
     try {
       state.items = (await request<EtlJob[]>(base())).map(withLibraryIris);
+      state.loaded = true;
       return state.items;
     } catch (error) {
       state.error = error instanceof Error ? error.message : 'Failed to load pipelines';
@@ -317,6 +322,8 @@ export function useEtlJobsStore() {
   return {
     etlJobs: computed(() => state.items),
     loading: computed(() => state.loading),
+    /** See `lib/loadState.ts`. */
+    status: computed<LoadStatus>(() => statusOf(state)),
     error: computed(() => state.error),
     versionsFor: (id: string) => state.versions[id] ?? [],
     loadEtlJobs,

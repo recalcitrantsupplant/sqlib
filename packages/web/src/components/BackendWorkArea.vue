@@ -456,7 +456,8 @@
 
             <section class="sidecar-card" data-testid="default-for-card">
               <h2 class="backend-section-label">Default backend for</h2>
-              <p v-if="defaultForCount === 0" class="card-empty">Nothing defaults to this backend.</p>
+              <LoadingRows v-if="isPending(defaultsStatus)" :rows="2" />
+              <p v-else-if="defaultForCount === 0" class="card-empty">Nothing defaults to this backend.</p>
               <template v-for="group in defaultForGroups" :key="group.kind">
                 <div v-if="group.entries.length > 0" class="default-for-group" :data-testid="`default-for-${group.kind}`">
                   <span class="default-for-facet">
@@ -723,6 +724,8 @@ import { useQueriesStore } from '../composables/useQueriesStore';
 import { useEtlJobsStore } from '../composables/useEtlJobsStore';
 import { fuzzyFilter } from '../lib/fuzzy';
 import { useCopyToClipboard } from '../composables/useCopyToClipboard';
+import { combineStatus, isPending, isSettled, type LoadStatus } from '../lib/loadState';
+import LoadingRows from './shared/LoadingRows.vue';
 
 /**
  * A backend, read as a page and edited field by field.
@@ -943,6 +946,7 @@ function hintFor(parents: string[] | undefined): string | null {
 
 /** Every environment the caller can read, across libraries. */
 const environments = ref<Environment[]>([]);
+const environmentsAnswered = ref(false);
 
 async function loadEnvironments() {
   try {
@@ -950,8 +954,20 @@ async function loadEnvironments() {
   } catch {
     // A server without environments, or a caller who cannot list them.
     environments.value = [];
+  } finally {
+    environmentsAnswered.value = true;
   }
 }
+
+/*
+ * Whether every list the "Default backend for" card reads has answered. A
+ * list that failed counts as answered: it has nothing to add to the card.
+ */
+const defaultsStatus = computed<LoadStatus>(() => combineStatus(
+  ...[librariesStore.status.value, queriesStore.status.value, etlJobsStore.status.value]
+    .map((status) => (isSettled(status) ? 'ready' as const : status)),
+  environmentsAnswered.value ? 'ready' : 'loading',
+));
 
 const libraryEntries = computed<DefaultEntry[]>(() =>
   librariesStore.visibleLibraries.value.map((library) => ({
