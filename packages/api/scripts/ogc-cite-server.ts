@@ -3,9 +3,8 @@
  *
  * It loads the plain starter set (`docs/examples/ogc/plain`) into an
  * in-memory store through the API, as an author would, then starts a second
- * instance over the same store with `FEATURE_OGC=true` and listens. The
- * collections are collected when a server starts, so the second instance is
- * the one that serves them, as after a restart.
+ * instance over the same store with `FEATURE_OGC=true` and listens, so the
+ * service is read from the store, as after a restart.
  *
  *   OGC_CITE_PORT=7740 SQLIB_OGC_BASE_URL=http://host.docker.internal:7740 \
  *     pnpm --filter @sparql-query-lib/api run ogc-cite-server
@@ -61,12 +60,22 @@ async function main() {
     backendType: 'oxigraphMemory',
     oxigraphConfig: JSON.stringify({ storeType: 'ephemeral', mode: 'ephemeral', sources: [{ dataGraphId: graph.id }] }),
   });
-  const query = await call(author, 'POST', '/queries', { name: 'Buildings', isPartOf: [library.id], defaultBackend: backend.id });
-  await call(author, 'POST', `/queries/${encodeURIComponent(query.id!)}/versions`, {
-    queryVersion: {
-      queryString: await fs.readFile(path.join(examples, 'buildings.rq'), 'utf8'),
-      ogc: JSON.parse(await fs.readFile(path.join(examples, 'buildings.ogc.json'), 'utf8')),
-    },
+  const pinned: Record<string, string> = {};
+  for (const [key, file] of Object.entries({ collections: 'collections.rq', items: 'buildings.rq', item: 'building.rq', queryables: 'queryables.rq' })) {
+    const query = await call(author, 'POST', '/queries', { name: `Buildings ${key}`, isPartOf: [library.id], defaultBackend: backend.id });
+    const version = await call(author, 'POST', `/queries/${encodeURIComponent(query.id!)}/versions`, {
+      queryVersion: { queryString: await fs.readFile(path.join(examples, file), 'utf8') },
+    });
+    pinned[key] = (version.queryVersion as { id: string } | undefined)?.id ?? version.id!;
+  }
+  const service = await call(author, 'POST', '/ogc-services', { name: 'Survey', description: 'The OGC starter set.', path: 'survey', isPartOf: [library.id] });
+  await call(author, 'POST', `/ogc-services/${encodeURIComponent(service.id!)}/versions`, {
+    collectionsQuery: pinned.collections,
+    collectionQuery: pinned.collections,
+    itemsQuery: pinned.items,
+    itemQuery: pinned.item,
+    queryablesQuery: pinned.queryables,
+    backend: backend.id,
   });
 
   const server = await start();

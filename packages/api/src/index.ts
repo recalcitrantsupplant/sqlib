@@ -325,7 +325,7 @@ async function configureApp(fastifyApp: typeof app, options: ConfigureOptions = 
   if (featureFlags.ogc && publishedToolsServed(mode) && featureFlags.queries) {
     await fastifyApp.register(
       async (scopedApp) => {
-        await registerOgcRoutes(scopedApp, { catalogue: publishedCatalogue, basePath, publicBasePath });
+        await registerOgcRoutes(scopedApp, { basePath, publicBasePath });
       },
       { prefix: basePath },
     );
