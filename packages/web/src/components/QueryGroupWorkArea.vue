@@ -600,6 +600,11 @@ import { useLibrariesStore } from '../composables/useLibrariesStore';
 import { DATA_FLOW_TYPES } from '@sparql-query-lib/types';
 import { flowTypeLabel, recommendFlowType } from '../composables/edgeFlowTypeDefaults';
 import { CANVAS_TEMPLATES, type CanvasTemplate } from '../composables/canvasTemplates';
+import { usePageTools, useScreenReport } from '../composables/usePageTools';
+import { EDGE_FLOW_TYPES } from '../composables/queryGroupCompatibility';
+import { editorTools } from '../lib/webmcp/editorTools';
+import { PageToolError, type PageTool } from '../lib/webmcp/pageTools';
+import { summarizeResult } from '../lib/webmcp/results';
 import { loadLastRun, runCacheKey, saveLastRun } from '@/lib/lastRunCache';
 import { CanvasNodeError } from '../composables/queryGroupSaveError';
 import { hasOverlaps, pushApartFrom, type CanvasBox } from '../lib/canvasOverlap';
@@ -3413,6 +3418,325 @@ useCommand([
     run: () => (needsName.value ? promptForNameInDetails() : save()),
   },
 ]);
+
+/*
+ * The group's page tools, for an agent in this browser (WebMCP). Each one
+ * calls the handler the canvas controls call, so an agent's edit is drawn,
+ * recorded for undo and kept as a draft like a mouse edit. See
+ * docs/design/webmcp.md.
+ */
+const nodeSelector = (id: unknown) => `.vue-flow__node[data-id="${String(id)}"]`;
+const edgeSelector = (id: unknown) => `.vue-flow__edge[data-id="${String(id)}"]`;
+const CANVAS_SELECTOR = '.vue-flow';
+
+function graphForAgent() {
+  const state = currentGraphState.value;
+  return {
+    nodes: state.nodes.map((node) => ({
+      id: node.id,
+      kind: node.kind,
+      label: node.label || null,
+      queryId: node.queryEntityId ?? null,
+      queryVersionId: node.queryVersionId ?? null,
+      ruleSetVersionId: node.ruleSetVersionId ?? null,
+      backendId: node.backendId ?? null,
+      inputs: node.inputs.map((port) => ({ id: port.id, label: port.label, type: port.entityType })),
+      outputs: node.outputs.map((port) => ({ id: port.id, label: port.label, type: port.entityType })),
+    })),
+    edges: state.edges.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      flowType: edge.flowType,
+      sourceOutputId: edge.sourceOutputId ?? null,
+      targetInputId: edge.targetInputId ?? null,
+      variableMappings: edge.variableMappings ?? null,
+    })),
+    issues: allValidationIssues.value.map((issue) => ({ level: issue.level, message: issue.message, at: issue.entityId ?? null })),
+  };
+}
+
+function requireNode(id: unknown) {
+  const node = currentGraphState.value.nodes.find((entry) => entry.id === id);
+  if (!node) throw new PageToolError('No node has that id; call group.getGraph');
+  return node;
+}
+
+/** Run a canvas action and return the ids of the nodes it added. */
+function addedNodeIds(action: () => void): string[] {
+  const before = new Set(currentGraphState.value.nodes.map((node) => node.id));
+  action();
+  return currentGraphState.value.nodes.map((node) => node.id).filter((id) => !before.has(id));
+}
+
+const FLOW_TYPES = EDGE_FLOW_TYPES;
+
+const groupTools: PageTool[] = [
+  ...editorTools({
+    area: 'group',
+    noun: 'query group',
+    language: 'canvas',
+    details: {
+      getName: () => queryGroupName.value,
+      setName: (name) => { queryGroupName.value = name; },
+      getDescription: () => queryGroupDescription.value ?? '',
+      setDescription: (description) => { queryGroupDescription.value = description; },
+    },
+    run: {
+      start: runGroup,
+      result: () => summarizeResult({
+        structured: execution.executionResultJson.value,
+        rawContent: execution.executionResultRaw.value,
+        contentType: execution.executionContentType.value,
+      }),
+      error: () => execution.executionError.value,
+      disabledReason: () => (isExecuting.value ? 'A run is already in progress' : null),
+    },
+    save: {
+      start: save,
+      canSave: () => canSave.value,
+      needsName: () => needsName.value,
+    },
+    discard: {
+      start: discardEdits,
+      hasDraft: () => !isScratch.value && hasUnsavedEdits.value,
+    },
+    targets: {
+      run: '[data-testid="run-bar-run"]',
+      save: '[data-testid="save"]',
+      name: '[data-testid="details-name"]',
+      discard: '[data-testid="discard-draft"]',
+    },
+  }),
+  {
+    name: 'group.getGraph',
+    title: 'Read the canvas',
+    description: 'List the nodes, their ports, the edges and the validation issues of the open query group.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: () => graphForAgent(),
+  },
+  {
+    name: 'group.addNode',
+    title: 'Add a node',
+    description: 'Add an unconnected node to the canvas: a query node, or a rule set node. Returns its id. Use group.addStep to add a query node fed by an existing one.',
+    inputSchema: {
+      type: 'object',
+      properties: { kind: { type: 'string', enum: ['query', 'ruleset'] } },
+      required: ['kind'],
+      additionalProperties: false,
+    },
+    target: () => CANVAS_SELECTOR,
+    execute: (input) => {
+      const ids = addedNodeIds(() => (input.kind === 'ruleset' ? addRulesetNode() : addQueryNode()));
+      if (ids.length === 0) throw new PageToolError('The node could not be added');
+      return { ok: true, nodeId: ids[0] };
+    },
+  },
+  {
+    name: 'group.addStep',
+    title: 'Add a step',
+    description: 'Add a query node fed by an existing node, with an edge between them. Returns the new node id and the edge flow type.',
+    inputSchema: {
+      type: 'object',
+      properties: { fromNodeId: { type: 'string', minLength: 1 } },
+      required: ['fromNodeId'],
+      additionalProperties: false,
+    },
+    target: (input) => nodeSelector(input.fromNodeId),
+    execute: (input) => {
+      requireNode(input.fromNodeId);
+      graph.selectNode(String(input.fromNodeId));
+      if (addStepDisabledReason.value) throw new PageToolError(addStepDisabledReason.value);
+      const ids = addedNodeIds(() => addStep());
+      if (ids.length === 0) throw new PageToolError('The step could not be added');
+      const edge = currentGraphState.value.edges.find((entry) => entry.target === ids[0]);
+      return { ok: true, nodeId: ids[0], edgeId: edge?.id ?? null, flowType: edge?.flowType ?? null };
+    },
+  },
+  {
+    name: 'group.assignQuery',
+    title: 'Assign a query',
+    description: 'Point a query node at a saved query of this library, at one version. Without a version, the newest is used. Query ids come from library.search.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nodeId: { type: 'string', minLength: 1 },
+        queryId: { type: 'string', minLength: 1 },
+        version: { type: 'integer', minimum: 1 },
+      },
+      required: ['nodeId', 'queryId'],
+      additionalProperties: false,
+    },
+    target: (input) => nodeSelector(input.nodeId),
+    execute: async (input) => {
+      requireNode(input.nodeId);
+      await queryAssignmentOptions.ensureLoaded();
+      const option = queryAssignmentOptions.options.value.find((entry) => entry.id === input.queryId);
+      if (!option) throw new PageToolError('No saved query in this library has that id, or it has no version');
+      const version = typeof input.version === 'number'
+        ? option.versions.find((entry) => entry.version === input.version)
+        : [...option.versions].sort((a, b) => b.version - a.version)[0];
+      if (!version) throw new PageToolError('The query has no version with that number');
+      await handleAssignQuery({ nodeId: String(input.nodeId), queryId: option.id, queryVersionId: version.id });
+      return { ok: true, version: version.version, node: graphForAgent().nodes.find((node) => node.id === input.nodeId) ?? null };
+    },
+  },
+  {
+    name: 'group.connect',
+    title: 'Connect nodes',
+    description: `Draw an edge from one node to another. Without flowType the canvas picks one. Flow types: ${FLOW_TYPES.join(', ')}. Returns the edge id and any warning about ports it could not choose.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sourceId: { type: 'string', minLength: 1 },
+        targetId: { type: 'string', minLength: 1 },
+        flowType: { type: 'string', enum: [...FLOW_TYPES] },
+      },
+      required: ['sourceId', 'targetId'],
+      additionalProperties: false,
+    },
+    target: (input) => nodeSelector(input.targetId),
+    execute: (input) => {
+      const source = requireNode(input.sourceId);
+      const target = requireNode(input.targetId);
+      const flowType = (input.flowType as GraphEdgeState['flowType'] | undefined)
+        ?? recommendFlowType(source, target).defaultFlowType;
+      const edgeId = `urn:ui-temp:edge-${edgeIdCounter++}`;
+      recordCanvasChange();
+      const { applied, diagnostics } = graph.connectNodes({ edgeId, sourceId: source.id, targetId: target.id, flowType });
+      if (!applied) throw new PageToolError(diagnostics.find((entry) => entry.level === 'error')?.message ?? 'That connection is not allowed');
+      recordCanvasChange();
+      graph.selectEdge(edgeId);
+      return {
+        ok: true,
+        edgeId,
+        flowType,
+        warnings: diagnostics.filter((entry) => entry.level === 'warning').map((entry) => entry.message),
+      };
+    },
+  },
+  {
+    name: 'group.setEdge',
+    title: 'Edit an edge',
+    description: 'Change an edge: its flow type, or its variable mappings as a JSON array of {"source", "target"} variable names.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        edgeId: { type: 'string', minLength: 1 },
+        flowType: { type: 'string', enum: [...FLOW_TYPES] },
+        variableMappings: { type: 'string' },
+      },
+      required: ['edgeId'],
+      additionalProperties: false,
+    },
+    target: (input) => edgeSelector(input.edgeId),
+    execute: (input) => {
+      const edgeId = String(input.edgeId);
+      if (!currentGraphState.value.edges.some((edge) => edge.id === edgeId)) {
+        throw new PageToolError('No edge has that id; call group.getGraph');
+      }
+      if (typeof input.flowType === 'string') {
+        const { applied, diagnostics } = graph.updateEdgeFlowType(edgeId, input.flowType as GraphEdgeState['flowType']);
+        if (!applied) throw new PageToolError(diagnostics.find((entry) => entry.level === 'error')?.message ?? 'That flow type is not allowed on this edge');
+      }
+      if (typeof input.variableMappings === 'string') {
+        try {
+          if (!Array.isArray(JSON.parse(input.variableMappings))) throw new Error('not an array');
+        } catch {
+          throw new PageToolError('variableMappings must be a JSON array of {"source", "target"} objects');
+        }
+        updateEdgeVariableMappings(edgeId, input.variableMappings);
+      }
+      return { ok: true, edge: graphForAgent().edges.find((edge) => edge.id === edgeId) ?? null };
+    },
+  },
+  {
+    name: 'group.setNode',
+    title: 'Edit a node',
+    description: 'Change a node: its label, or the backend it runs against. Backend ids come from backends.list.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nodeId: { type: 'string', minLength: 1 },
+        label: { type: 'string' },
+        backendId: { type: 'string', minLength: 1 },
+      },
+      required: ['nodeId'],
+      additionalProperties: false,
+    },
+    target: (input) => nodeSelector(input.nodeId),
+    execute: (input) => {
+      const node = requireNode(input.nodeId);
+      if (typeof input.label === 'string') updateNodeLabel(node.id, input.label);
+      if (typeof input.backendId === 'string') updateNodeBackend(node.id, input.backendId);
+      return { ok: true, node: graphForAgent().nodes.find((entry) => entry.id === node.id) ?? null };
+    },
+  },
+  {
+    name: 'group.remove',
+    title: 'Delete from canvas',
+    description: 'Delete a node, with its edges, or one edge. The person can undo it from the toast.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nodeId: { type: 'string', minLength: 1 },
+        edgeId: { type: 'string', minLength: 1 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { consequentialHint: true },
+    target: (input) => (typeof input.nodeId === 'string' ? nodeSelector(input.nodeId) : edgeSelector(input.edgeId)),
+    execute: (input) => {
+      if (typeof input.nodeId === 'string') {
+        const node = requireNode(input.nodeId);
+        if (node.kind === 'start' || node.kind === 'end') throw new PageToolError('The start and end nodes cannot be deleted');
+        handleDeleteNode(node.id);
+      } else if (typeof input.edgeId === 'string') {
+        if (!currentGraphState.value.edges.some((edge) => edge.id === input.edgeId)) {
+          throw new PageToolError('No edge has that id; call group.getGraph');
+        }
+        handleDeleteEdge(input.edgeId);
+      } else {
+        throw new PageToolError('Give a nodeId or an edgeId');
+      }
+      return { ok: true };
+    },
+  },
+  {
+    name: 'group.applyTemplate',
+    title: 'Start from a template',
+    description: `Draw a starting shape on the canvas, with its edges: ${CANVAS_TEMPLATES.map((template) => `${template.id} (${template.label})`).join(', ')}. Returns the new node ids, in the order of the template steps.`,
+    inputSchema: {
+      type: 'object',
+      properties: { templateId: { type: 'string', enum: CANVAS_TEMPLATES.map((template) => template.id) } },
+      required: ['templateId'],
+      additionalProperties: false,
+    },
+    target: () => CANVAS_SELECTOR,
+    execute: (input) => {
+      const template = CANVAS_TEMPLATES.find((entry) => entry.id === input.templateId)!;
+      const ids = addedNodeIds(() => startFromTemplate(template));
+      if (ids.length === 0) throw new PageToolError('The template could not be applied');
+      return { ok: true, nodeIds: ids };
+    },
+  },
+];
+usePageTools(groupTools);
+
+useScreenReport(() => ({
+  kind: 'queryGroup',
+  id: isScratch.value ? (props.scratchId ?? null) : (queryGroupId.value || null),
+  name: queryGroupName.value,
+  description: queryGroupDescription.value || null,
+  state: isScratch.value ? 'scratch' : (hasUnsavedEdits.value ? 'draft' : 'saved'),
+  nodeCount: currentGraphState.value.nodes.length,
+  edgeCount: currentGraphState.value.edges.length,
+  issueCount: allValidationIssues.value.length,
+  canSave: canSave.value,
+  running: isExecuting.value,
+  lastError: execution.executionError.value,
+}));
 
 const handleRequestRuleSetAssignment = (nodeId: string) => {
   graph.selectNode(nodeId);

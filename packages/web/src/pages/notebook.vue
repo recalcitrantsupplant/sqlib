@@ -462,11 +462,16 @@ import {
   parseNotebookJson,
   serializeNotebook,
   isRunCell,
+  isValidValueName,
   NOTEBOOK_FILE_EXTENSION,
   type NotebookCell,
   type RunCell,
 } from '../lib/notebookFormat';
-import { describeValue } from '../lib/notebookValues';
+import { describeValue, type NotebookValue } from '../lib/notebookValues';
+import { usePageTools, useScreenReport } from '../composables/usePageTools';
+import { PageToolError, type PageTool } from '../lib/webmcp/pageTools';
+import { MAX_ROWS, boundedText } from '../lib/webmcp/results';
+import { NO_INPUT } from '../lib/webmcp/schema';
 import { isScreenSection, SCREEN_SECTION_PATHS, type RailSection } from '../lib/railSections';
 
 /**
@@ -865,6 +870,227 @@ function startFromLibrary() {
 function rename(cellId: string, name: string) {
   nb.renameOutput(cellId, name);
 }
+
+/* Page tools for an agent (`docs/design/webmcp.md`). */
+function cellSelector(cell: NotebookCell) {
+  return cell.kind === 'markdown' ? `[data-testid="notebook-md-${cell.id}"]` : `[data-testid="notebook-cell-${cell.id}"]`;
+}
+
+function findCell(id: unknown): NotebookCell {
+  const cell = nb.notebook.value.cells.find((entry) => entry.id === id);
+  if (!cell) throw new PageToolError('No cell has that id; read the cells with notebook.get');
+  return cell;
+}
+
+function summarizeValue(value: NotebookValue | undefined) {
+  if (!value) return null;
+  if (value.type === 'rows') {
+    return {
+      type: 'rows',
+      columns: value.columns,
+      total: value.bindings.length,
+      rows: value.bindings.slice(0, MAX_ROWS),
+      truncated: value.bindings.length > MAX_ROWS,
+    };
+  }
+  if (value.type === 'graph') return { type: 'graph', format: value.format, triples: value.tripleCount, ...boundedText(value.content) };
+  return { type: 'boolean', answer: value.answer };
+}
+
+function summarizeCell(cell: NotebookCell) {
+  if (cell.kind === 'markdown') return { id: cell.id, kind: 'markdown', source: cell.source };
+  const state = nb.stateFor(cell.id);
+  return {
+    id: cell.id,
+    kind: cell.kind,
+    target: cell.kind === 'query' ? cell.query : cell.kind === 'group' ? cell.group : cell.ruleSet,
+    label: cell.label ?? null,
+    out: cell.out,
+    status: state.status,
+    error: state.error,
+    warning: state.warning ?? null,
+    stale: state.stale,
+  };
+}
+
+function notebookReport() {
+  return {
+    title: nb.notebook.value.title,
+    saved: documents.isSaved.value,
+    version: documents.versionNumber.value ?? null,
+    cells: nb.notebook.value.cells.map(summarizeCell),
+    values: Object.keys(nb.values.value),
+    lastError: notice.value,
+  };
+}
+
+const CELL_ID = { type: 'string', minLength: 1 } as const;
+
+const notebookTools: PageTool[] = [
+  {
+    name: 'notebook.get',
+    title: 'Read notebook',
+    description: 'Read the open notebook: its title, its cells in order with their run state, and the names of the values the runs bound.',
+    inputSchema: NO_INPUT,
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: () => notebookReport(),
+  },
+  {
+    name: 'notebook.addCell',
+    title: 'Add cell',
+    description: 'Add a markdown cell (pass source), or a cell that runs a saved query, query group or rule set (pass kind and id from library.search). Adds after the cell named by after, or at the end.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['markdown', 'query', 'group', 'ruleset'] },
+        id: { type: 'string', minLength: 1 },
+        source: { type: 'string' },
+        after: CELL_ID,
+      },
+      required: ['kind'],
+      additionalProperties: false,
+    },
+    target: () => '[data-testid="notebook-add-cell"]',
+    execute: (input) => {
+      const after = typeof input.after === 'string' ? findCell(input.after).id : null;
+      let cell: NotebookCell;
+      if (input.kind === 'markdown') {
+        cell = markdownCell(typeof input.source === 'string' ? input.source : '');
+      } else {
+        if (typeof input.id !== 'string') throw new PageToolError(`Pass the id of the ${String(input.kind)} to run`);
+        const target = nb.targets.value.get(input.id);
+        if (!target || target.kind !== input.kind) throw new PageToolError(`No ${String(input.kind)} in this library has that id`);
+        cell = cellForTarget(target) as NotebookCell;
+      }
+      ensureDocument();
+      nb.addCell(cell, after);
+      return { ok: true, cell: summarizeCell(cell) };
+    },
+  },
+  {
+    name: 'notebook.setMarkdown',
+    title: 'Edit cell',
+    description: 'Replace the source of a markdown cell.',
+    inputSchema: {
+      type: 'object',
+      properties: { cell: CELL_ID, source: { type: 'string' } },
+      required: ['cell', 'source'],
+      additionalProperties: false,
+    },
+    target: (input) => `[data-testid="notebook-md-${String(input.cell)}"]`,
+    execute: (input) => {
+      const cell = findCell(input.cell);
+      if (cell.kind !== 'markdown') throw new PageToolError('That cell runs a record; only a markdown cell has a source');
+      nb.updateCell(cell.id, { source: String(input.source) });
+      return { ok: true };
+    },
+  },
+  {
+    name: 'notebook.renameValue',
+    title: 'Rename value',
+    description: 'Rename the value a run cell binds. References in later cells follow the new name.',
+    inputSchema: {
+      type: 'object',
+      properties: { cell: CELL_ID, name: { type: 'string', minLength: 1 } },
+      required: ['cell', 'name'],
+      additionalProperties: false,
+    },
+    target: (input) => `[data-testid="notebook-cell-${String(input.cell)}"]`,
+    execute: (input) => {
+      const cell = findCell(input.cell);
+      if (cell.kind === 'markdown') throw new PageToolError('A markdown cell binds no value');
+      const name = String(input.name);
+      if (!isValidValueName(name)) throw new PageToolError('Use letters, digits and underscores, starting with a letter');
+      if (nb.notebook.value.cells.some((entry) => entry.id !== cell.id && isRunCell(entry) && entry.out === name)) {
+        throw new PageToolError('Another cell binds that name');
+      }
+      rename(cell.id, name);
+      return { ok: true, out: name };
+    },
+  },
+  {
+    name: 'notebook.removeCell',
+    title: 'Remove cell',
+    description: 'Remove a cell, and the value it bound.',
+    inputSchema: { type: 'object', properties: { cell: CELL_ID }, required: ['cell'], additionalProperties: false },
+    annotations: { consequentialHint: true },
+    target: (input) => {
+      const cell = nb.notebook.value.cells.find((entry) => entry.id === input.cell);
+      return cell ? cellSelector(cell) : null;
+    },
+    execute: (input) => {
+      nb.removeCell(findCell(input.cell).id);
+      return { ok: true };
+    },
+  },
+  {
+    name: 'notebook.run',
+    title: 'Run cell',
+    description: `Run one cell with the values above it. Returns its state and at most ${MAX_ROWS} rows of the value it bound; the person sees the full result.`,
+    inputSchema: { type: 'object', properties: { cell: CELL_ID }, required: ['cell'], additionalProperties: false },
+    annotations: { untrustedContentHint: true },
+    target: (input) => `[data-testid="notebook-cell-${String(input.cell)}"]`,
+    execute: async (input) => {
+      const cell = findCell(input.cell);
+      if (!isRunCell(cell)) throw new PageToolError('A markdown cell does not run');
+      await nb.run(cell.id);
+      return { cell: summarizeCell(cell), value: summarizeValue(nb.values.value[cell.out]) };
+    },
+  },
+  {
+    name: 'notebook.runAll',
+    title: 'Run all',
+    description: 'Run every cell in order. Stops at the first cell that fails. Returns the state of each cell.',
+    inputSchema: NO_INPUT,
+    annotations: { untrustedContentHint: true },
+    target: () => '[data-testid="run-bar-run"]',
+    execute: async () => {
+      await runAll();
+      return notebookReport();
+    },
+  },
+  {
+    name: 'notebook.setTitle',
+    title: 'Rename notebook',
+    description: 'Set the title of the open notebook.',
+    inputSchema: {
+      type: 'object',
+      properties: { title: { type: 'string', minLength: 1 } },
+      required: ['title'],
+      additionalProperties: false,
+    },
+    target: () => '[data-testid="notebook-title"]',
+    execute: (input) => {
+      setTitle(String(input.title));
+      return { ok: true, title: nb.notebook.value.title };
+    },
+  },
+  {
+    name: 'notebook.save',
+    title: 'Save notebook',
+    description: 'Save the open notebook as a new version in the active library.',
+    inputSchema: NO_INPUT,
+    annotations: { consequentialHint: true },
+    target: () => '[data-testid="save"]',
+    execute: async () => {
+      if (!canSaveDocument.value) throw new PageToolError('There is nothing to save: the notebook has no cells or no unsaved change');
+      await saveDocument();
+      if (notice.value) throw new PageToolError(notice.value);
+      return { ok: true, version: documents.versionNumber.value ?? null };
+    },
+  },
+];
+
+usePageTools(notebookTools);
+useScreenReport(() => ({
+  kind: 'notebook',
+  id: documents.openId.value ?? null,
+  name: nb.notebook.value.title,
+  state: documents.isSaved.value ? (documents.editCount.value > 0 ? 'draft' : 'saved') : 'scratch',
+  version: documents.versionNumber.value ?? null,
+  lastError: notice.value,
+  cells: nb.notebook.value.cells.length,
+}));
 
 /** The notebook list, as a drawer on a phone. Choosing a notebook closes it. */
 const phoneListOpen = ref(false);

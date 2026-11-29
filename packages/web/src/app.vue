@@ -9,6 +9,7 @@
   <CommandPalette />
   <ShortcutCheatSheet />
   <PwaUpdatePrompt />
+  <AgentHighlight v-if="webMcpOn" />
 </template>
 
 <script setup lang="ts">
@@ -17,8 +18,12 @@ import Sonner from '~/components/ui/sonner/Sonner.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import ShortcutCheatSheet from './components/ShortcutCheatSheet.vue'
 import PwaUpdatePrompt from './components/PwaUpdatePrompt.vue'
+import AgentHighlight from './components/AgentHighlight.vue'
+import { computed } from 'vue'
 import { useAppCommands } from './composables/useAppCommands'
 import { useDeploymentMode } from './composables/useDeploymentMode'
+import { useFeatureFlags } from './composables/useFeatureFlags'
+import { useWebMcp } from './composables/useWebMcp'
 import { useTheme } from '~/composables/useTheme'
 
 // Installs the .dark class watcher; the theme itself is the .dark block in tokens.css.
@@ -31,6 +36,14 @@ useTheme()
  * only routes keystrokes.
  */
 useAppCommands()
+
+/*
+ * Page tools for an agent in this browser (WebMCP), behind the `webmcp` flag.
+ * Work areas add their own while they are mounted. See docs/design/webmcp.md.
+ */
+useWebMcp()
+const { isEnabled } = useFeatureFlags()
+const webMcpOn = computed(() => isEnabled('webmcp'))
 
 /*
  * Ask `/health` once, here, rather than from each control that reads the

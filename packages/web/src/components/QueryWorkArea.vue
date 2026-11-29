@@ -504,6 +504,11 @@ import ShareLinkMenu, { type ShareLinkChoice, type ShareLinkParts } from './shar
 import PanelHeader from './shared/PanelHeader.vue';
 import SectionLabel from './shared/SectionLabel.vue';
 import { useCommand } from '../composables/useCommandRegistry';
+import { usePageTools, useScreenReport } from '../composables/usePageTools';
+import { editorTools } from '../lib/webmcp/editorTools';
+import { PageToolError } from '../lib/webmcp/pageTools';
+import { boundedText, summarizeResult } from '../lib/webmcp/results';
+import { tupleSignature } from '../lib/argumentSignature';
 import QueryEditorFooter from './query-work-area/QueryEditorFooter.vue';
 import {
   AlertDialog,
@@ -544,7 +549,7 @@ import { rdfSyntaxHighlighting } from '../lib/codemirrorHighlight';
 import { prefixSourceToken } from '@/lib/prefixSources';
 import type { SharePayload, ShareRequest } from '@/lib/shareLink';
 import { isBrowserBackendId, useBrowserBackends } from '@/composables/useBrowserBackends';
-import type { ArgumentScalarBinding, ArgumentTupleBinding } from '@/types/argument-sets';
+import type { ArgumentRow, ArgumentScalarBinding, ArgumentTupleBinding } from '@/types/argument-sets';
 import type { QueryTypeValue } from '@sparql-query-lib/types';
 import type { InputPolicyInput } from '@sparql-query-lib/contracts';
 import { slotKey, slotPoliciesFromExpanded, type WhenEmptyMode } from '@/lib/slotPolicies';
@@ -914,9 +919,19 @@ const { isDirty, resetDirtyState } = useQueryDirtyState({
 
 const graphDataset = useGraphDataset();
 
+/*
+ * The last run error, for the page tools. The execution composable reports a
+ * failure only as a toast, so its toast is wrapped to keep the message.
+ */
+const lastRunError = ref<string | null>(null);
+const executionToast = {
+  success: (message: string) => { lastRunError.value = null; toast.success(message); },
+  error: (message: string) => { lastRunError.value = message; toast.error(message); },
+};
+
 const { executionResult, isExecuting, executeQuery: executeQueryOriginal } = useQueryExecution({
   apiClient,
-  toast,
+  toast: executionToast,
   queryId,
   selectedBackend,
   selectedMediaType,
@@ -2492,6 +2507,175 @@ useCommand([
     run: formatQueryCode,
   },
 ]);
+
+/*
+ * The query's page tools, for an agent in this browser (WebMCP). They call the
+ * same functions as the controls on this screen, so an agent's edit is a draft
+ * like a typed one. See docs/design/webmcp.md.
+ */
+usePageTools([
+  ...editorTools({
+    area: 'query',
+    noun: 'query',
+    language: 'SPARQL',
+    getText: () => queryCode.value,
+    setText: applyEditedQueryCode,
+    details: {
+      getName: () => queryName.value,
+      setName: (name) => { queryName.value = name; },
+      getDescription: () => queryDescription.value,
+      setDescription: (description) => { queryDescription.value = description; },
+    },
+    run: {
+      start: async () => {
+        lastRunError.value = null;
+        await executeQuery();
+        if (askingEmptyRun.value) {
+          lastRunError.value = 'The query reads graphs and none is chosen. Choose graphs in the run bar, or run it with no graphs from the screen';
+        }
+      },
+      result: () => summarizeResult(executionResult.value ?? {}),
+      error: () => lastRunError.value,
+      disabledReason: () => {
+        if (isExecuting.value) return 'A run is already in progress';
+        if (!queryCode.value.trim()) return 'The query has no text';
+        return null;
+      },
+    },
+    save: {
+      start: save,
+      canSave: () => canSave.value && !isSavingVersion.value,
+      needsName: () => needsName.value,
+    },
+    discard: {
+      start: discardDraft,
+      hasDraft: () => !isScratch.value && editCount.value > 0,
+    },
+    targets: {
+      editor: '#query-editor .cm-editor, .cm-editor',
+      run: '[data-testid="run-bar-run"]',
+      save: '[data-testid="save"]',
+      name: '[data-testid="details-name"]',
+      discard: '[data-testid="discard-draft"]',
+    },
+  }),
+  {
+    name: 'query.format',
+    title: 'Format query',
+    description: 'Format the SPARQL text of the open query.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    target: () => '[data-testid="format-query"]',
+    execute: () => {
+      if (!queryCode.value.trim()) throw new PageToolError('The query has no text');
+      formatQueryCode();
+      return { ok: true };
+    },
+  },
+  {
+    name: 'query.setBackend',
+    title: 'Choose backend',
+    description: 'Choose the backend the open query runs against. Ids come from backends.list.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', minLength: 1 } },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    target: () => '[data-testid="run-bar-backend"]',
+    execute: (input) => {
+      const id = String(input.id);
+      if (!availableBackends.value.some((backend) => backend.id === id)) {
+        throw new PageToolError('No backend has that id; call backends.list');
+      }
+      pickRunBackend(id);
+      return { ok: true, backend: selectedBackend.value };
+    },
+  },
+  {
+    name: 'query.setArguments',
+    title: 'Set arguments',
+    description: 'Set the values of the parameters the query declares, as shown in its Arguments tab. Each entry of arguments is a SPARQL Results JSON document for one VALUES clause, matched by head.vars. limits and offsets set LIMIT 000n and OFFSET 000n parameters by name.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        arguments: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              head: { type: 'object', properties: { vars: { type: 'array', items: { type: 'string' } } }, required: ['vars'] },
+              results: { type: 'object', properties: { bindings: { type: 'array', items: { type: 'object' } } }, required: ['bindings'] },
+            },
+            required: ['head', 'results'],
+          },
+        },
+        limits: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string' }, value: { type: 'integer', minimum: 0 } }, required: ['name', 'value'] },
+        },
+        offsets: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string' }, value: { type: 'integer', minimum: 0 } }, required: ['name', 'value'] },
+        },
+      },
+      additionalProperties: false,
+    },
+    target: () => '[data-testid="run-bar-arguments"], [data-testid="run-bar-inputs"]',
+    execute: (input) => {
+      type ArgumentInput = { head: { vars: string[] }; results: { bindings: Record<string, ArgumentRow['values'][string]>[] } };
+      type ScalarInput = { name: string; value: number };
+      const tuples = ((input.arguments ?? []) as ArgumentInput[]).map((argument) => {
+        const variables = argument.head.vars.map((name) => name.replace(/^[?$]/, ''));
+        return {
+          tupleSignature: tupleSignature(variables),
+          variables,
+          rows: argument.results.bindings.map((values) => ({ values })),
+        };
+      });
+      const scalars = [
+        ...((input.limits ?? []) as ScalarInput[]).map((entry) => ({ parameterKind: 'limit' as const, parameterName: entry.name, numericValue: entry.value })),
+        ...((input.offsets ?? []) as ScalarInput[]).map((entry) => ({ parameterKind: 'offset' as const, parameterName: entry.name, numericValue: entry.value })),
+      ];
+      const sameClause = (a: string[], b: string[]) => [...a].sort().join('|') === [...b].sort().join('|');
+      const keptTuples = argumentSetsComposable.tupleBindings.value.filter(
+        (binding) => !tuples.some((next) => sameClause(next.variables, binding.variables ?? binding.tupleSignature.split('|'))),
+      );
+      const keptScalars = argumentSetsComposable.scalarBindings.value.filter(
+        (binding) => !scalars.some((next) => next.parameterKind === binding.parameterKind && next.parameterName === binding.parameterName),
+      );
+      const body = { tupleBindings: [...keptTuples, ...tuples], scalarBindings: [...keptScalars, ...scalars] };
+      if (argumentSetsComposable.selection.value.kind === 'none') {
+        if (!argumentSetsComposable.createScratch(undefined, body)) {
+          throw new PageToolError('Arguments cannot be set until the query has loaded');
+        }
+      } else {
+        argumentSetsComposable.tupleBindings.value = body.tupleBindings;
+        argumentSetsComposable.scalarBindings.value = body.scalarBindings;
+        argumentSetsComposable.persistLocal();
+      }
+      return { ok: true, clauses: body.tupleBindings.length, scalars: body.scalarBindings.length };
+    },
+  },
+]);
+
+useScreenReport(() => ({
+  kind: 'query',
+  id: isScratch.value ? (props.scratchId ?? null) : (queryId.value || null),
+  name: queryName.value,
+  description: queryDescription.value || null,
+  state: isScratch.value ? 'scratch' : (editCount.value > 0 ? 'draft' : 'saved'),
+  version: selectedVersionNumber.value ?? null,
+  text: boundedText(queryCode.value)?.text ?? null,
+  textTruncated: boundedText(queryCode.value)?.truncated ?? false,
+  queryType: queryTypeLabel.value ?? null,
+  validationError: validationError.value ?? null,
+  inputs: detectedInputs.value ?? null,
+  backend: selectedBackend.value || null,
+  canSave: canSave.value,
+  running: isExecuting.value,
+  lastError: lastRunError.value,
+  lastResult: executionResult.value ? summarizeResult({ ...executionResult.value, structured: executionResult.value.structured }) : null,
+}));
 
 const copyQueryId = async () => {
   if (!queryId.value) {
