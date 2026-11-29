@@ -204,6 +204,15 @@
                 </FormField>
               </div>
               <InlineNote v-if="signatureError" tone="danger">{{ signatureError }}</InlineNote>
+              <CodePeek
+                v-if="selectedQueryVersion"
+                label="SPARQL"
+                :content="selectedQueryVersion.queryString"
+                content-type="application/sparql-query"
+                :meta="`v${selectedQueryVersion.version}`"
+                :collapsed-lines="12"
+                test-id="ogc-slot-sparql"
+              />
             </section>
 
             <section v-if="selectedSignature" class="editor-group">
@@ -362,6 +371,7 @@ import CopyButton from './shared/CopyButton.vue';
 import SearchSelect, { type SearchSelectOption } from './shared/SearchSelect.vue';
 import DatatypeSelect from './shared/DatatypeSelect.vue';
 import InspectorPanel, { type InspectorTab } from './shared/InspectorPanel.vue';
+import CodePeek from './shared/CodePeek.vue';
 import EntityDetailsPanel from './shared/EntityDetailsPanel.vue';
 import { useOgcServicesStore } from '@/composables/useOgcServicesStore';
 import { usePanelResize } from '@/composables/usePanelResize';
@@ -501,8 +511,8 @@ const {
 
 const activeTab = ref('details');
 const inspectorTabs = computed<InspectorTab[]>(() => [
-  { id: 'query', label: selectedSlot.value ? SLOT_LABEL[selectedSlot.value] : 'Query', testid: 'ogc-slot-tab' },
   { id: 'details', label: 'Details' },
+  { id: 'query', label: 'Configuration', testid: 'ogc-slot-tab' },
 ]);
 
 const detailsPanelRef = ref<InstanceType<typeof EntityDetailsPanel> | null>(null);
@@ -743,6 +753,7 @@ const selectedPin = computed(() => (selectedSlot.value ? pinnedOf(selectedSlot.v
 const selectedVersions = computed(() =>
   [...(selectedPin.value ? versionsByQuery[selectedPin.value.queryId] ?? [] : [])].sort((a, b) => b.version - a.version),
 );
+const selectedQueryVersion = computed(() => (selectedSlot.value ? versionById.value.get(config.value[SLOT_FIELD[selectedSlot.value]]) ?? null : null));
 const selectedSignature = computed(() => (selectedSlot.value ? signatures[config.value[SLOT_FIELD[selectedSlot.value]]] ?? null : null));
 const itemProperties = computed(() => {
   const items = signatures[config.value.itemsQuery];
