@@ -55,7 +55,7 @@
       "homepage": "https://github.com/recalcitrantsupplant",
       "kind": "Person"
     },
-    "suiteBaseIri": "https://w3c.github.io/rdf-tests/shacl/shacl12/"
+    "suiteBaseIri": "https://w3c.github.io/rdf-tests/sparql-rl/"
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.0-r.1",

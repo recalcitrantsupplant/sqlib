@@ -34,13 +34,14 @@ export const DEFAULT_PROJECT_IRI = 'urn:sqlib:software';
 /**
  * Where the vendored W3C suite is published.
  *
- * The manifests resolve their entry IRIs against this: `eval/manifest.ttl`
- * names its entries with an absolute prefix, while `syntax/manifest.ttl` writes
- * `PREFIX : <manifest#>` and so derives every criterion IRI from it. Point it
- * at wherever the snapshot in `packages/srl/test/w3c` came from if that ever
- * stops being rdf-tests.
+ * The manifests resolve their entry IRIs against this. It is the value of
+ * `mf:assumedTestBase` in each manifest of the snapshot in
+ * `packages/srl/test/w3c`. Each manifest of that snapshot names its entries
+ * with an absolute prefix, `<https://w3c.github.io/rdf-tests/sparql-rl/FOLDER/>`,
+ * so this base changes a criterion IRI only if a manifest writes a relative
+ * IRI again.
  */
-export const DEFAULT_SUITE_BASE_IRI = 'https://w3c.github.io/rdf-tests/shacl/shacl12/';
+export const DEFAULT_SUITE_BASE_IRI = 'https://w3c.github.io/rdf-tests/sparql-rl/';
 
 /**
  * `packages/api/package.json`, from either `src/config/` or `dist/config/`.
