@@ -275,6 +275,15 @@ async function copy() {
   padding: var(--space-5);
 }
 
+/*
+ * The panel scrolls as one column. The snippet scrolls sideways only: as a
+ * flex item with overflow-x: auto it would otherwise shrink to fit the
+ * panel and scroll its own lines too.
+ */
+.code-panel > * {
+  flex-shrink: 0;
+}
+
 .variant-toggle {
   display: inline-flex;
   align-self: flex-start;

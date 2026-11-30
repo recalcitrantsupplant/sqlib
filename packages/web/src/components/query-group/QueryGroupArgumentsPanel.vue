@@ -442,6 +442,15 @@ defineExpose({
   gap: var(--space-5);
 }
 
+/*
+ * The tab scrolls as one column. Each section keeps its content height: a
+ * section with overflow: hidden (the VALUES clause, the scalars) would
+ * otherwise shrink to fit the pane and clip its own last rows.
+ */
+.arguments-content > * {
+  flex-shrink: 0;
+}
+
 
 .data-graph-inputs {
   display: flex;
