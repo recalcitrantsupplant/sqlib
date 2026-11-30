@@ -383,7 +383,7 @@ in no separate file.
     "projectName": "sqlib",
     "projectIri": "https://example.org/sqlib#project",
     "programmingLanguages": ["TypeScript"],
-    "suiteBaseIri": "https://w3c.github.io/rdf-tests/shacl/shacl12/"
+    "suiteBaseIri": "https://w3c.github.io/rdf-tests/sparql-rl/"
   }
 }
 ```
@@ -410,22 +410,20 @@ From the `earlReport` key, for values that npm has no field for:
 | `programmingLanguages` | `doap:programming-language` | Default `["TypeScript"]`. |
 | `assertor.iri` / `.name` / `.homepage` | `earl:assertedBy`, `foaf:name`, `foaf:homepage` | Overrides `author`. The default is the project: an unattended run asserts about itself, and EARL has a term for this. |
 | `assertor.kind` | `foaf:Person`, `foaf:Organization` or `earl:Software` | Inferred. A named assertor is a person, unless you set a different kind. |
-| `suiteBaseIri` | the base IRI for each manifest | Default `https://w3c.github.io/rdf-tests/shacl/shacl12/`. sqlib adds a trailing slash if it is missing. |
+| `suiteBaseIri` | the base IRI for each manifest | Default `https://w3c.github.io/rdf-tests/sparql-rl/`. sqlib adds a trailing slash if it is missing. |
 
 A named assertor also adds `doap:developer` on the project. A report from a
 named person and a report from the software about itself are different
 evidence, and a reviewer must be able to tell them apart.
 
-`suiteBaseIri` has an important effect that is easy to miss:
-
-- `eval/manifest.ttl` writes its entry IRIs with an absolute prefix.
-- `syntax/manifest.ttl` declares `PREFIX : <manifest#>`, so `:test_1` is
-  relative.
-- `:test_1` resolves to the criterion IRI that a reviewer will try to look up.
-
-Set `suiteBaseIri` to the published location of the snapshot in
-`packages/srl/test/w3c`, and the IRIs are correct. With a wrong value, each
-syntax assertion cites a manifest that does not exist.
+`suiteBaseIri` is the base that sqlib resolves a relative entry IRI against.
+Each manifest in `packages/srl/test/w3c` writes its entry IRIs with an absolute
+prefix, `https://w3c.github.io/rdf-tests/sparql-rl/FOLDER/`. The criterion of
+`:test_1` in `syntax/manifest.ttl` is
+`https://w3c.github.io/rdf-tests/sparql-rl/syntax/test_1`, for any value of
+`suiteBaseIri`. Keep the default, which is the `mf:assumedTestBase` of the
+manifests. The value changes a criterion only if a refreshed manifest writes a
+relative IRI.
 
 This repository has these fields filled in. The subject is the GitHub
 repository, and the assertor is the maintainer, named by ORCID. A report from
@@ -496,7 +494,7 @@ _:assertion0
     a earl:Assertion ;
     earl:assertedBy <https://example.org/people/am> ;
     earl:subject <https://example.org/sqlib#project> ;
-    earl:test <https://w3c.github.io/rdf-tests/shacl/shacl12/eval-basic-01> ;
+    earl:test <https://w3c.github.io/rdf-tests/sparql-rl/eval/eval-basic-01> ;
     earl:mode earl:automatic ;
     earl:result _:result0 .
 
