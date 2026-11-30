@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writableGrants } from './demo-grants.mjs';
+import { BROWSER_PATHS } from './paths.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const apiDir = path.resolve(here, '..');
@@ -131,63 +131,49 @@ const nodeShims = {
     }));
     build.onResolve({ filter: /^sqlib-browser-config$/ }, () => ({ path: 'config', namespace: 'sqlib-browser' }));
     build.onLoad({ filter: /.*/, namespace: 'sqlib-browser' }, () => ({
-      contents: `export const env = ${JSON.stringify(demoEnv())};\nexport const files = ${JSON.stringify(files)};\n`,
+      contents: `export const env = ${JSON.stringify(browserEnv())};\nexport const files = ${JSON.stringify(files)};\n`,
       loader: 'js',
     }));
   },
 };
 
-/** The demo settings, as `demo/server.env` gives them, with paths moved into the in-memory fs. */
-function demoEnv() {
-  const env = {};
-  for (const line of readFileSync(path.join(repo, 'demo/server.env'), 'utf8').split('\n')) {
-    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-    if (m) env[m[1]] = m[2];
-  }
-  Object.assign(env, {
+/**
+ * The settings every site starts with: one visitor, in their own tab, with
+ * auth off and writes open. A site that needs other settings, such as the
+ * Rail demo's demo mode and people, supplies them in `sqlib-api/site.json`
+ * (see site-config.mjs), and the Worker applies them before the API starts.
+ * The bundle therefore carries no library and no demo data.
+ */
+function browserEnv() {
+  return {
     NODE_ENV: 'production',
-    LIBRARY_STORAGE_DIR: '/opt/sqlib-demo/store',
-    OXIGRAPH_STORAGE_DIR: '/opt/sqlib-demo/oxigraph',
-    SQLIB_AUTH_STORE_DIR: '/opt/sqlib-demo/auth',
-    SQLIB_DEMO_PEOPLE: '/opt/sqlib-demo/people.json',
-    SQLIB_AUTH_SEED_GRANTS: '/opt/sqlib-demo/grants.ttl',
+    APP_MODE: 'http',
+    INTERNAL_BACKEND_TYPE: 'sqlite',
+    LIBRARY_STORAGE_DIR: BROWSER_PATHS.store,
+    OXIGRAPH_STORAGE_DIR: BROWSER_PATHS.oxigraph,
+    ENABLE_OXIGRAPH: 'true',
+    CACHE_WRITE_THROUGH: 'true',
+    CACHE_PRELOAD: 'true',
+    SQLIB_AUTH_MODE: 'disabled',
+    SQLIB_READ_ONLY: 'false',
     SQLIB_QUERY_WORKERS: '0',
     SQLIB_LOG_LEVEL: 'warn',
     LOG_LEVEL: 'warn',
     OTEL_ENABLED: 'false',
-    ...(writable ? { SQLIB_READ_ONLY: 'false', SQLIB_DEMO_WRITABLE: 'true', SQLIB_AUTH_ALLOW_LIBRARY_CREATE: 'all' } : {}),
-    ...(etlOutput ? { ETL_OUTPUT_DIR: etlOutput.split(path.sep).join('/') } : {}),
-  });
-  return env;
+    ETL_OUTPUT_DIR: BROWSER_PATHS.etlOutput,
+    ETL_DUCKDB_ALLOW_FILESYSTEM: 'false',
+    ETL_DUCKDB_ALLOW_HTTP: 'false',
+    ETL_DUCKDB_ALLOW_EXTENSION_INSTALL: 'false',
+  };
 }
 
-/**
- * The ETL output files of the seeded library, at the absolute paths its
- * recorded runs name: `SQLIB_BROWSER_ETL_OUTPUT=<dir>`.
- */
-const etlOutput = process.env.SQLIB_BROWSER_ETL_OUTPUT ? path.resolve(process.env.SQLIB_BROWSER_ETL_OUTPUT) : null;
-
-/**
- * Writable by default: the API serves one visitor, in their own tab, and the
- * library is kept in that browser. `SQLIB_BROWSER_READ_ONLY=true` builds a
- * read-only site, as the server demo is.
- */
-const writable = process.env.SQLIB_BROWSER_READ_ONLY !== 'true';
-
-const files = {
-  '/opt/sqlib-demo/people.json': readFileSync(path.join(repo, 'demo/people.json'), 'utf8'),
-  '/opt/sqlib-demo/grants.ttl': writable ? writableGrants(readFileSync(path.join(repo, 'demo/grants.ttl'), 'utf8')) : readFileSync(path.join(repo, 'demo/grants.ttl'), 'utf8'),
-};
+const files = {};
 
 /** Files the API reads from its own package at run time, at the paths the server has. */
 for (const rel of ['packages/api/package.json', 'packages/api/system-store/assets']) {
   for (const file of listFiles(path.join(repo, rel))) {
     files['/app/' + path.relative(repo, file).split(path.sep).join('/')] = readFileSync(file, 'utf8');
   }
-}
-
-if (etlOutput) {
-  for (const file of listFiles(etlOutput)) files[file.split(path.sep).join('/')] = readFileSync(file, 'utf8');
 }
 
 function listFiles(p) {

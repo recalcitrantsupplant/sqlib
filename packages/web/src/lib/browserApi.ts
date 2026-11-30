@@ -8,9 +8,12 @@
  * request through the API's own routes with Fastify's `inject()`. The rest of
  * the app is unchanged: it builds the same URLs and reads the same responses.
  *
- * The library is the SQLite file the build put beside the Worker. The Worker
- * keeps it in this browser's origin storage (OPFS), so a visitor's changes
- * stay after a reload, and `reset()` starts again from the file. Queries on
+ * The library is the SQLite file the site put beside the Worker, or an empty
+ * library when it put none. `site.json` beside it, when present, holds the
+ * API's settings (see packages/api/browser/site-config.mjs). The Worker keeps
+ * the library in this browser's origin storage (OPFS), so a visitor's changes
+ * stay after a reload. `openLibrary()` replaces it with a file the visitor
+ * chooses, and `reset()` starts again from the site's file. Queries on
  * in-memory backends run on Oxigraph in the Worker. Queries on an endpoint go
  * from the Worker to the endpoint, so the endpoint must allow CORS.
  */
@@ -33,9 +36,18 @@ interface WorkerResponse {
 }
 
 type WorkerReply =
-  | { type: 'ready'; persistent: boolean; startMs: number }
+  | { type: 'ready'; persistent: boolean; startMs: number; opened: boolean }
   | { type: 'failed'; message: string }
   | WorkerResponse;
+
+/** What the API reports once it has loaded its library. */
+export interface BrowserApiReady {
+  startMs: number;
+  /** False when the browser offers no OPFS, so nothing is kept after a reload. */
+  persistent: boolean;
+  /** True when the library is a file the visitor opened. */
+  opened: boolean;
+}
 
 interface Pending {
   resolve: (reply: WorkerResponse) => void;
@@ -46,10 +58,12 @@ interface Pending {
 export interface BrowserApi {
   /** The origin and path the app uses as its API base. */
   baseUrl: string;
-  /** Resolves when the API has loaded the library. `persistent` is false when the browser offers no OPFS. */
-  ready: Promise<{ startMs: number; persistent: boolean }>;
+  /** Resolves when the API has loaded the library. */
+  ready: Promise<BrowserApiReady>;
   /** Deletes this browser's copy of the library and starts again from the site's file. */
   reset(): Promise<void>;
+  /** Replaces this browser's copy of the library with a SQLite file. */
+  openLibrary(bytes: Uint8Array): Promise<void>;
 }
 
 let installed: BrowserApi | null = null;
@@ -76,14 +90,14 @@ export function installBrowserApi(assetBase: string, baseUrl: string, options: {
   const pending = new Map<number, Pending>();
   let nextId = 1;
   let worker: Worker;
-  let ready: Promise<{ startMs: number; persistent: boolean }>;
+  let ready: Promise<BrowserApiReady>;
 
-  function start(reset = false): void {
+  function start(reset = false, library?: Uint8Array): void {
     worker = new Worker(new URL('sqlib-api-worker.js', assetBase), { type: 'module', name: 'sqlib-api' });
     ready = new Promise((resolve, reject) => {
       worker.onmessage = (event: MessageEvent<WorkerReply>) => {
         const message = event.data;
-        if (message.type === 'ready') resolve({ startMs: message.startMs, persistent: message.persistent });
+        if (message.type === 'ready') resolve({ startMs: message.startMs, persistent: message.persistent, opened: message.opened });
         else if (message.type === 'failed') reject(new Error(message.message));
         else {
           const entry = pending.get(message.id);
@@ -98,24 +112,26 @@ export function installBrowserApi(assetBase: string, baseUrl: string, options: {
     worker.postMessage({
       type: 'init',
       libraryUrl: new URL('library.sqlite', assetBase).href,
+      siteUrl: new URL('site.json', assetBase).href,
+      library,
       oxigraphWasmUrl: new URL('oxigraph.wasm', assetBase).href,
       sqliteWasmUrl: new URL('sqlite3.wasm', assetBase).href,
       duckdbBaseUrl: options.duckdbBaseUrl,
       persist: true,
       reset,
       apiBaseUrl: root,
-    });
+    }, library ? [library.buffer] : []);
   }
 
   /** A query that never returns holds the Worker. Start a new one and fail what was waiting. */
-  function restart(reason: string, reset = false): void {
+  function restart(reason: string, reset = false, library?: Uint8Array): void {
     worker.terminate();
     for (const [id, entry] of pending) {
       clearTimeout(entry.timer);
       entry.reject(new Error(reason));
       pending.delete(id);
     }
-    start(reset);
+    start(reset, library);
   }
 
   function send(method: string, path: string, headers: Record<string, string>, body: Uint8Array | null, signal: AbortSignal | null): Promise<WorkerResponse> {
@@ -162,6 +178,10 @@ export function installBrowserApi(assetBase: string, baseUrl: string, options: {
     get ready() { return ready; },
     async reset() {
       restart('The library was reset', true);
+      await ready;
+    },
+    async openLibrary(bytes: Uint8Array) {
+      restart('Another library was opened', false, bytes);
       await ready;
     },
   };

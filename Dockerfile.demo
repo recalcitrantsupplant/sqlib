@@ -12,6 +12,9 @@ ARG SQLIB_IMAGE=sparql-query-lib:latest
 
 FROM ${SQLIB_IMAGE} AS seed
 USER root
+# The base image carries no demo. Its manifests, people, grants and seeder come
+# from this checkout.
+COPY demo /app/demo
 RUN mkdir -p /opt/sqlib-demo/store /opt/sqlib-demo/etl-output && chown -R node:node /opt/sqlib-demo
 USER node
 # The ETL output is named by its path in the store, so the seed stage writes it
@@ -22,6 +25,7 @@ RUN LIBRARY_STORAGE_DIR=/opt/sqlib-demo/store \
 
 FROM ${SQLIB_IMAGE}
 USER root
+COPY demo /app/demo
 # SQLite keeps its -wal and -shm files beside the store, so the directory stays
 # writable. The auth store is made at boot from grants.ttl.
 RUN mkdir -p /opt/sqlib-demo/store /opt/sqlib-demo/auth \

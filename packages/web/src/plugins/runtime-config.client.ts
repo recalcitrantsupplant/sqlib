@@ -24,6 +24,8 @@ interface RuntimeConfigOverride {
   duckdbBaseUrl?: string;
   /** Sign in even when the API reports auth `disabled`; see `requireLogin` in useAuth. */
   authRequireLogin?: boolean;
+  /** The site carries the OGC map page at `map/` (`NUXT_PUBLIC_OGC_MAP`). */
+  ogcMap?: boolean;
 }
 
 // Named so the auth plugin can declare `dependsOn: ['runtime-config']` — it
@@ -97,6 +99,10 @@ async function loadRuntimeConfig(runtimeConfig: ReturnType<typeof useRuntimeConf
 
     if (typeof config.authRequireLogin === 'boolean') {
       runtimeConfig.public.authRequireLogin = config.authRequireLogin;
+    }
+
+    if (typeof config.ogcMap === 'boolean') {
+      runtimeConfig.public.ogcMap = config.ogcMap;
     }
 
     // Override feature flags if provided

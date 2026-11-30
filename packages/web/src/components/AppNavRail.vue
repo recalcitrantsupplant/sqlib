@@ -34,6 +34,7 @@
       >
         <Settings :size="16" />
       </button>
+      <BrowserLibraryMenu />
       <AccountMenu />
     </div>
 
@@ -52,6 +53,7 @@ import { Settings } from '@lucide/vue';
 import LibrarySwitcher from './LibrarySwitcher.vue';
 import SettingsDialog from './SettingsDialog.vue';
 import AccountMenu from './account/AccountMenu.vue';
+import BrowserLibraryMenu from './BrowserLibraryMenu.vue';
 import PrefixMappingsEditor from './PrefixMappingsEditor.vue';
 import PrefixManagerIcon from './icons/PrefixManagerIcon.vue';
 import { useFeatureFlags } from '../composables/useFeatureFlags';

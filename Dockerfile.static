@@ -1,0 +1,53 @@
+# sqlib as a static site that needs no server: the web app, and the API in a
+# Worker in the visitor's browser (scripts/build-static-site.sh). The site has
+# no library. A deployment adds `sqlib-api/library.sqlite`, and optionally
+# `sqlib-api/site.json` (packages/api/browser/site-config.mjs), beside the
+# Worker. Without them, a visitor starts with an empty library, with auth off
+# and writes open, and can open a library file.
+#
+# Like Dockerfile.web, the image carries the files at /site and serves
+# nothing:
+#
+#   id=$(docker create ghcr.io/<owner>/sqlib-static:<tag>)
+#   docker cp "$id":/site ./site && docker rm "$id"
+#
+# The site is built for `/`. A site served under another path is built from
+# a checkout with SITE_BASE set.
+
+FROM node:26-bookworm-slim AS builder
+WORKDIR /app
+ENV NODE_ENV=development
+# Pinned to the root package.json `packageManager` version.
+RUN npm install --global pnpm@11.1.2
+
+COPY . .
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter '@sparql-query-lib/api^...' --filter '@sparql-query-lib/web^...' run build
+
+ARG SOURCE_COMMIT=unknown
+ARG BUILD_VERSION=unreleased
+ARG BUILD_DATE=unknown
+RUN NUXT_PUBLIC_APP_VERSION="$BUILD_VERSION" \
+    NUXT_PUBLIC_APP_COMMIT="$SOURCE_COMMIT" \
+    NUXT_PUBLIC_BUILD_TIME="$BUILD_DATE" \
+    sh scripts/build-static-site.sh /site
+RUN test -f /site/index.html && test -f /site/sqlib-api/sqlib-api-worker.js \
+    && ! test -e /site/sqlib-api/library.sqlite
+RUN printf '{\n  "name": "sqlib-static",\n  "version": "%s",\n  "revision": "%s",\n  "built": "%s"\n}\n' \
+      "$BUILD_VERSION" "$SOURCE_COMMIT" "$BUILD_DATE" > /bundle-info.json
+
+FROM busybox:stable-musl
+ARG SOURCE_COMMIT=unknown
+ARG BUILD_VERSION=unreleased
+ARG BUILD_DATE=unknown
+LABEL org.opencontainers.image.title="sqlib static site"
+LABEL org.opencontainers.image.description="sqlib with the API in the browser, as static files at /site. A bundle to copy out and deploy, not a server to run."
+LABEL org.opencontainers.image.source="https://github.com/recalcitrantsupplant/sqlib"
+LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.version="$BUILD_VERSION"
+LABEL org.opencontainers.image.revision="$SOURCE_COMMIT"
+LABEL org.opencontainers.image.created="$BUILD_DATE"
+LABEL org.sqlib.bundle.path="/site"
+COPY --from=builder /bundle-info.json /bundle-info.json
+COPY --from=builder /site /site
+CMD ["sh", "-c", "echo 'This image is a bundle, not a server. The static site is at /site.'; cat /bundle-info.json"]
