@@ -603,8 +603,7 @@ deployment needs them. They are off in the code for these reasons:
   configured backend.
 
 To turn on any of them is a decision about what the callers of the deployment
-can do. `ruleTuples` is off, because its extension is not part of SHACL 1.2
-Rules. [Feature flags](../reference/feature-flags.md) gives the full list, with
+can do. `ruleTuples` is off, because its extension is not part of SPARQL-RL. [Feature flags](../reference/feature-flags.md) gives the full list, with
 defaults.
 
 **Backend credentials come from the environment.** A registered backend
