@@ -21,7 +21,7 @@ const EARL = 'http://www.w3.org/ns/earl#';
 const DOAP = 'http://usefulinc.com/ns/doap#';
 const SQLIB = 'https://sparql-query-lib/';
 const TEST_ID = 'urn:sqlib:test:t1';
-const CRITERION = 'https://w3c.github.io/rdf-tests/shacl/shacl12/eval-basic-01';
+const CRITERION = 'https://w3c.github.io/rdf-tests/sparql-rl/eval/eval-basic-01';
 
 /** The manifest a published project has, so the assertions read as one. */
 const SUBMISSION_MANIFEST: PackageManifest = {

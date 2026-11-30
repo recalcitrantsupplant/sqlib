@@ -219,7 +219,7 @@ describe('test run export formats', () => {
         name: 'T',
         subject: 'urn:sqlib:query:q1',
         subjectKind: 'query',
-        criterion: 'https://w3c.github.io/rdf-tests/shacl/shacl12/eval-basic-01',
+        criterion: 'https://w3c.github.io/rdf-tests/sparql-rl/eval/eval-basic-01',
         currentVersion: VERSION_ID,
         isPartOf: [LIBRARY_ID],
       });
@@ -230,7 +230,7 @@ describe('test run export formats', () => {
 
       expect(res.statusCode).toBe(200);
       expect(res.body).toContain(
-        'earl:test <https://w3c.github.io/rdf-tests/shacl/shacl12/eval-basic-01>',
+        'earl:test <https://w3c.github.io/rdf-tests/sparql-rl/eval/eval-basic-01>',
       );
       expect(res.body).not.toContain('declare no external criterion');
     });

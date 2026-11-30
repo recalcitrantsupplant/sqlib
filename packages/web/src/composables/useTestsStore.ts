@@ -14,6 +14,7 @@ import { deriveIfMatchToken, sendGuarded } from './createVersionedEntityStore';
 import { loadRuns, pruneStaleRuns, saveRuns } from '../lib/testRunCache.js';
 import { testRunFromStored, type StoredTestRun } from '../lib/recordedRuns.js';
 import { useDeploymentMode } from './useDeploymentMode.js';
+import { statusOf, type LoadStatus } from '../lib/loadState';
 import {
   useApiClient,
   type TaggedTestRun,
@@ -29,6 +30,8 @@ type TestsState = {
   runningTestIds: string[];
   loading: boolean;
   error: string | null;
+  /** True once a load has returned the server's list. */
+  loaded: boolean;
   /** If-Match tokens per test, for the guarded writes below. */
   concurrency: Record<string, string | null>;
 };
@@ -43,6 +46,7 @@ const state = reactive<TestsState>({
   runningTestIds: [],
   loading: false,
   error: null,
+  loaded: false,
   concurrency: {},
 });
 
@@ -132,6 +136,7 @@ export function useTestsStore() {
     state.error = null;
     try {
       state.tests = await apiClient.listTests();
+      state.loaded = true;
       const kept = pruneStaleRuns(state.lastRunByTest, state.tests);
       if (Object.keys(kept).length !== Object.keys(state.lastRunByTest).length) {
         state.lastRunByTest = kept;
@@ -316,6 +321,8 @@ export function useTestsStore() {
   return {
     tests,
     loading,
+    /** See `lib/loadState.ts`. */
+    status: computed<LoadStatus>(() => statusOf(state)),
     error,
     lastRunByTest,
     runningTestIds,

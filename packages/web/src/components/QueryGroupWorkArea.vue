@@ -605,6 +605,10 @@ import { CanvasNodeError } from '../composables/queryGroupSaveError';
 import { hasOverlaps, pushApartFrom, type CanvasBox } from '../lib/canvasOverlap';
 import type { TupleDefinition, TupleEditorUpdatePayload } from '../types/tuple-editor';
 import { createSnapshotHistory } from '../lib/canvasHistory';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 const graphPattern = useCssToken('--graph-pattern', '#e9ecef');
 
@@ -920,12 +924,17 @@ const groupDataGraphs = ref<Array<string | null>>([]);
  * has cleared the previous group's selection first.
  */
 const browserDefaults = useBrowserDefaults();
+/** True while this browser's default argument set for the group is being applied. */
+const argumentDefaultPending = ref(false);
 watch(queryGroupId, async (id, previous) => {
   // Another group's picks go; a scratch group's picks stay when its first
   // save gives it an id, because they are this group's.
   if (previous) groupDataGraphs.value = [];
   if (!id) return;
-  void browserDefaults.applyArgumentSet('queryGroup', id, argumentSetsState);
+  argumentDefaultPending.value = true;
+  void browserDefaults.applyArgumentSet('queryGroup', id, argumentSetsState)
+    .catch(() => false)
+    .finally(() => { if (queryGroupId.value === id) argumentDefaultPending.value = false; });
   const { dataGraphs } = await browserDefaults.load('queryGroup', id);
   const resolved = await browserDefaults.resolveDataGraphs(dataGraphs);
   // Only if this is still the group open and nothing was picked meanwhile.
@@ -1182,6 +1191,7 @@ const runInputs = computed<RunBarPick[]>(() => [{
   kind: 'arguments',
   value: argumentsSummary.value,
   empty: !argumentsSummary.value,
+  pending: !argumentsSummary.value && argumentDefaultPending.value,
   emptyLabel: openInputsLabel.value,
   icon: 'arguments',
   title: argumentsSummary.value
@@ -3798,6 +3808,7 @@ watch(
   () => [props.queryGroupId ?? null, props.versionNumber ?? null] as const,
   async ([groupId, versionNumber]) => {
     if (!groupId) {
+      recordPane.cancel();
       return;
     }
     const normalizedVersion = versionNumber ?? null;
@@ -3808,6 +3819,8 @@ watch(
       isLoading.value ||
       isSaving.value
     ) {
+      // The group on screen, or the load in flight, already answers for it.
+      void recordPane.track(groupId, Promise.resolve());
       return;
     }
     // Update tracking FIRST to prevent re-entry
@@ -3815,7 +3828,7 @@ watch(
 
     // Use try-finally to ensure we don't get stuck if load fails
     try {
-      await loadFromRoute({ queryGroupId: groupId, versionNumber: normalizedVersion });
+      await recordPane.track(groupId, loadFromRoute({ queryGroupId: groupId, versionNumber: normalizedVersion }));
     } catch (error) {
       console.error('[QueryGroupWorkArea] Failed to load from route:', error);
       // Don't reset lastLoadedParams here to prevent retry loops

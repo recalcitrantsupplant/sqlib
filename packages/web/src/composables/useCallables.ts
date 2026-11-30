@@ -14,6 +14,7 @@ import { ref, computed, type Ref } from 'vue';
 import type { Query, QueryGroup } from '@sparql-query-lib/contracts';
 import { useApiClient } from './useApiClient';
 import { useFeatureFlags } from './useFeatureFlags';
+import type { LoadStatus } from '../lib/loadState';
 import { useCallableDrafts, type CallableDraft } from './useCallableDrafts';
 import {
   callableFromQueryVersion,
@@ -103,6 +104,8 @@ export function useCallables(libraryId: Ref<string | null>) {
    * runs; they are replaced when it lands.
    */
   const loadedLibraryId = ref<string | null>(null);
+  /** The library the last load answered for; null for no library, undefined before any answer. */
+  const answeredFor = ref<string | null | undefined>(undefined);
 
   async function loadQueryCallable(query: Query): Promise<Callable | null> {
     try {
@@ -152,6 +155,7 @@ export function useCallables(libraryId: Ref<string | null>) {
     if (!id) {
       live.value = [];
       loadedLibraryId.value = null;
+      answeredFor.value = null;
       return;
     }
 
@@ -178,6 +182,7 @@ export function useCallables(libraryId: Ref<string | null>) {
         (callable): callable is Callable => callable !== null
       );
       loadedLibraryId.value = id;
+      answeredFor.value = id;
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : 'Failed to load callables';
       live.value = [];
@@ -201,5 +206,12 @@ export function useCallables(libraryId: Ref<string | null>) {
   const liveCount = computed(() => live.value.length);
   const draftCount = computed(() => drafts.value.length);
 
-  return { callables, live, drafts, liveCount, draftCount, loading, error, load };
+  /** Ready only for the library on screen. See `lib/loadState.ts`. */
+  const status = computed<LoadStatus>(() => {
+    if (answeredFor.value !== undefined && answeredFor.value === libraryId.value) return 'ready';
+    if (error.value) return 'error';
+    return loading.value ? 'loading' : 'idle';
+  });
+
+  return { callables, live, drafts, liveCount, draftCount, loading, error, status, load };
 }

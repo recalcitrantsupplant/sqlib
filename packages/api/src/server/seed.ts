@@ -8,7 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import type { FeatureFlags } from '@sparql-query-lib/types';
 
 /**
- * Optionally load the W3C SHACL 1.2 Rules test suite into a library, as Tests.
+ * Optionally load the W3C SPARQL-RL test suite into a library, as Tests.
  *
  * Off unless asked for, and asked for by the *deployment* rather than a user:
  * it writes 166 tests and their rule sets into the store, which is a fine thing

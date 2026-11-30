@@ -9,12 +9,15 @@
 import { computed, reactive } from 'vue';
 import type { DataGraph } from '@sparql-query-lib/contracts';
 import { useApiClient, type DataGraphVersion } from './useApiClient.js';
+import { statusOf, type LoadStatus } from '../lib/loadState';
 
 type DataGraphsState = {
   dataGraphs: DataGraph[];
   versionsByGraph: Record<string, DataGraphVersion[]>;
   loading: boolean;
   error: string | null;
+  /** True once a load has returned the server's list. */
+  loaded: boolean;
   concurrency: Record<string, string | null>;
 };
 
@@ -23,6 +26,7 @@ const state = reactive<DataGraphsState>({
   versionsByGraph: {},
   loading: false,
   error: null,
+  loaded: false,
   concurrency: {},
 });
 
@@ -38,6 +42,7 @@ export function useDataGraphsStore() {
     state.error = null;
     try {
       state.dataGraphs = await apiClient.listDataGraphs();
+      state.loaded = true;
     } catch (err: unknown) {
       state.error = err instanceof Error ? err.message : 'Failed to load data graphs';
       state.dataGraphs = [];
@@ -114,6 +119,8 @@ export function useDataGraphsStore() {
   return {
     dataGraphs,
     loading,
+    /** See `lib/loadState.ts`. */
+    status: computed<LoadStatus>(() => statusOf(state)),
     error,
     loadDataGraphs,
     versionsFor,

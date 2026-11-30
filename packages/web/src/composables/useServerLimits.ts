@@ -37,6 +37,8 @@ const DEFAULTS: ServerLimits = {
 };
 
 const limits = ref<ServerLimits>({ ...DEFAULTS });
+/** True once `/health` has answered or failed. Until then `limits` holds the defaults, which may not be this server's. */
+const answered = ref(false);
 let loading: Promise<void> | null = null;
 
 function apiBase(): string {
@@ -63,12 +65,14 @@ export function useServerLimits() {
       } catch {
         // The defaults stand; an upload is still bounded, and the server has
         // the last word on any file that passes.
+      } finally {
+        answered.value = true;
       }
     })();
     return loading;
   };
 
-  return { limits, ensureLoaded };
+  return { limits, answered, ensureLoaded };
 }
 
 /** For tests: forgets the answer so the next call asks again. */
@@ -76,4 +80,5 @@ export function resetServerLimits(): void {
   resetHealth();
   loading = null;
   limits.value = { ...DEFAULTS };
+  answered.value = false;
 }

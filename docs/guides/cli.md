@@ -1,6 +1,6 @@
 # The `sqlib` command line
 
-`sqlib` runs SPARQL queries, ETL jobs and SHACL 1.2 rule sets in one process,
+`sqlib` runs SPARQL queries, ETL jobs and SPARQL-RL rule sets in one process,
 with no sqlib server. It is for pipelines, for example a container that reads
 rows, converts them to RDF, infers over them and writes the result, with no
 HTTP between the steps.

@@ -1,6 +1,6 @@
 # @sparql-query-lib/cli
 
-The `sqlib` command line: run SPARQL queries, ETL jobs and SHACL 1.2 rule sets
+The `sqlib` command line: run SPARQL queries, ETL jobs and SPARQL-RL rule sets
 in one process, with no sqlib server.
 
 ```sh

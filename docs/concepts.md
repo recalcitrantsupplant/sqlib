@@ -252,8 +252,8 @@ For this reason, tabular input is a *parameter* and RDF input is *data*.
 
 ## Rule, DataBlock and RuleSet
 
-sqlib writes SHACL 1.2 inference rules in **SRL** (Shape Rules Language). SRL is
-a text syntax. `packages/srl` parses, compiles and stratifies it.
+sqlib writes inference rules in **SRL**, the short name of SPARQL-RL. SRL
+is a text syntax. `packages/srl` parses, compiles and stratifies it.
 
 - A **Rule** is one inference rule: a head and a body. Its version stores the
   rule text, the grammar it uses (`srl` or `sparql`), whether it parsed, and the

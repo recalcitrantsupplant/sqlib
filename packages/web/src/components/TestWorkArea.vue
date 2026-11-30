@@ -764,6 +764,10 @@ import {
   checkSubjectKindInputs,
   type SubjectKind,
 } from '@sparql-query-lib/types';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 type ExpectationKind = 'graph' | 'bindings' | 'boolean' | 'analysis' | 'smoke';
 
@@ -869,9 +873,13 @@ const running = ref(false);
 const runErrored = ref(false);
 const exporting = ref(false);
 const dataGraphOptions = ref<Array<{ versionId: string; label: string }>>([]);
+/** The library `dataGraphOptions` answered for. Until then a saved pick has no label yet. */
+const dataGraphOptionsFor = ref<string | null | undefined>(undefined);
 // `id` is the version a run names; `setId` is its parent, which is what the
 // export route is keyed by.
 const argumentSetOptions = ref<Array<{ id: string; setId: string; label: string }>>([]);
+/** The subject `argumentSetOptions` answered for. Until then a saved pick has no label yet. */
+const argumentSetOptionsFor = ref<string | null | undefined>(undefined);
 const subjectVersionOptions = ref<Array<{ id: string; version: number }>>([]);
 const subjectVersion = ref<string | null>(null);
 
@@ -1292,6 +1300,7 @@ const runInputs = computed<RunBarPick[]>(() => {
       kind: 'arguments',
       value: argumentSetLabel.value,
       empty: !argumentSetLabel.value,
+      pending: !argumentSetLabel.value && !!argumentSetVersion.value && argumentSetOptionsFor.value !== subject.value,
       icon: 'arguments',
       title: 'The argument set this case runs with — set it in Inputs',
     });
@@ -1329,6 +1338,7 @@ const runInputs = computed<RunBarPick[]>(() => {
       kind: 'data',
       value: dataGraphLabel.value,
       empty: !dataGraphLabel.value,
+      pending: !dataGraphLabel.value && !!dataGraphVersion.value && dataGraphOptionsFor.value !== activeLibraryId.value,
       icon: 'data',
       title: 'The data graph loaded into the ephemeral store — set it in Inputs',
     });
@@ -2115,6 +2125,7 @@ async function loadDataGraphOptions() {
   const libraryId = activeLibraryId.value;
   if (!libraryId) {
     dataGraphOptions.value = [];
+    dataGraphOptionsFor.value = null;
     return;
   }
   try {
@@ -2148,6 +2159,8 @@ async function loadDataGraphOptions() {
     dataGraphOptions.value = options.flat();
   } catch {
     dataGraphOptions.value = [];
+  } finally {
+    if (activeLibraryId.value === libraryId) dataGraphOptionsFor.value = libraryId;
   }
 }
 
@@ -2381,6 +2394,7 @@ async function loadArgumentSetOptions() {
   const id = subject.value;
   if (!id || subjectKind.value === 'ruleSet') {
     argumentSetOptions.value = [];
+    argumentSetOptionsFor.value = id ?? null;
     return;
   }
   try {
@@ -2395,6 +2409,8 @@ async function loadArgumentSetOptions() {
     );
   } catch {
     argumentSetOptions.value = [];
+  } finally {
+    if (subject.value === id) argumentSetOptionsFor.value = id;
   }
 }
 
@@ -2417,7 +2433,8 @@ onMounted(async () => {
     // pop in a beat after the subject is chosen.
     tagsStore.ensureLoaded(activeLibraryId.value),
   ]);
-  if (props.testId) await loadTest(props.testId);
+  const id = props.testId;
+  if (id) await recordPane.track(id, loadTest(id));
 });
 
 watch(
@@ -2436,9 +2453,10 @@ watch(
     if (next) {
       // The verdict follows the id — the watcher on `testId` clears the
       // could-not-run flag, and the store answers for whichever test this now is.
-      await loadTest(next);
+      await recordPane.track(next, loadTest(next));
       return;
     }
+    recordPane.cancel();
     loadSequence += 1;
     clearRecord();
   },

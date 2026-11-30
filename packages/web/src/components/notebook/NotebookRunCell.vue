@@ -7,7 +7,7 @@
     <div class="cell__card">
       <PanelHeader :title="targetName" :subtitle="target?.description ?? undefined" sunken>
         <template #icon>
-          <Badge variant="secondary" class="head__kind">{{ kindLabel }}</Badge>
+          <Badge v-if="kindLabel" variant="secondary" class="head__kind">{{ kindLabel }}</Badge>
         </template>
         <template #actions>
           <span
@@ -66,7 +66,8 @@
         {{ state.warning }}
       </p>
 
-      <p v-if="!target" class="notice notice--error" :data-testid="`notebook-missing-${cell.id}`">
+      <LoadingRows v-if="!target && targetPending" :rows="2" />
+      <p v-else-if="!target" class="notice notice--error" :data-testid="`notebook-missing-${cell.id}`">
         This cell names something this library no longer holds.
       </p>
 
@@ -423,6 +424,7 @@ import type { GraphSource, RunCell, SlotSource } from '../../lib/notebookFormat'
 import type { CellRunState, NotebookTarget } from '../../composables/useNotebook';
 import { useRuleSetSrl } from '../../composables/useRuleSetSrl';
 import { nquadsAsTurtle, srlPrefixes } from '../../lib/ruleSetDisplay';
+import LoadingRows from '../shared/LoadingRows.vue';
 
 /**
  * One run cell: a reference to a library entity, its inputs, and what it bound.
@@ -450,6 +452,8 @@ const props = defineProps<{
   nameProblem?: (name: string) => string | null;
   /** What `validateNotebook` says is wrong with this cell. */
   problems?: string[];
+  /** The library's queries, groups and rule sets have not answered yet, so a missing target is not known to be missing. */
+  targetPending?: boolean;
   /** Whether this reader may write to the library at all. */
   canWrite?: boolean;
   /** Stores this cell may run against, and which one the library defaults to. */
@@ -502,7 +506,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 const kindLabel = computed(() => {
-  if (!props.target) return 'MISSING';
+  if (!props.target) return props.targetPending ? '' : 'MISSING';
   if (props.target.kind === 'ruleset') return 'RULE SET';
   if (props.target.kind === 'group') return 'GROUP';
   return KIND_LABELS[props.target.resultKind] ?? props.target.resultKind;

@@ -277,6 +277,7 @@
             :content-type="executionResult?.contentType ?? null"
             :timing="executionResult?.timing ?? undefined"
             :executed-at="executedAtFocus"
+            :backend-name="executionResult?.backendName ?? null"
             :prefix-source="resultsPrefixSource"
           />
         </div>
@@ -495,7 +496,7 @@ import GraphReadingClause from './query-work-area/GraphReadingClause.vue';
 import { updateGraphsState, type UpdateGraphsState } from '@/lib/updateGraphs';
 import { refDebounced } from '@vueuse/core';
 import { datasetSummary, useGraphDataset } from '@/lib/graphDataset';
-import type { QueryExecutionResultPayload, QueryInspectorTab } from '@/types/execution';
+import { QUERY_INSPECTOR_TABS, type QueryExecutionResultPayload, type QueryInspectorTab } from '@/types/execution';
 import { forgetLastRun, loadLastRun, runCacheKey, saveLastRun } from '@/lib/lastRunCache';
 import QueryDiffPane from './query-work-area/QueryDiffPane.vue';
 import SaveBar from './shared/SaveBar.vue';
@@ -535,6 +536,7 @@ import { useArgumentSetDrafts } from '../composables/useArgumentSetDrafts';
 import { useActiveLibrary } from '../composables/useActiveLibrary';
 import { useLibrariesStore } from '../composables/useLibrariesStore';
 import { getLastBackend, queryDefaultSource, resolveQueryBackend, setLastBackend } from '@/lib/backendDefaults';
+import { useRememberedTab } from '@/lib/inspectorTabs';
 import { backendDisplayName } from '@/lib/backendLabels';
 import { useScratchRecord } from '../composables/useScratchRecord';
 import { useEditorDocumentKey } from '../composables/useEditorDocumentKey';
@@ -546,6 +548,10 @@ import type { ArgumentScalarBinding, ArgumentTupleBinding } from '@/types/argume
 import type { QueryTypeValue } from '@sparql-query-lib/types';
 import type { InputPolicyInput } from '@sparql-query-lib/contracts';
 import { slotKey, slotPoliciesFromExpanded, type WhenEmptyMode } from '@/lib/slotPolicies';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 interface QueryCreationRequest {
   id: number;
@@ -702,7 +708,8 @@ const diffButtonTitle = computed(() =>
   diffPlan.value ? `Diff ${diffPlan.value.left.label} → ${diffPlan.value.right.label}` : '',
 );
 
-const activeResultsTab = ref<QueryInspectorTab>('details');
+/** Kept per rail, so a visit to another rail or another query keeps the tab. */
+const activeResultsTab = useRememberedTab<QueryInspectorTab>('query', QUERY_INSPECTOR_TABS, 'details');
 const queryResultsPanelRef = ref<InstanceType<typeof QueryResultsPanel> | null>(null);
 // The library is passed so the switcher can offer sets made elsewhere in it,
 // with their fit against this query. See `useArgumentSets.loadArgumentSets`.
@@ -932,6 +939,7 @@ const { executionResult, isExecuting, executeQuery: executeQueryOriginal } = use
    */
   getAdHocArguments: () => argumentSetsComposable.visibleValuesPayload(),
   getDataset: () => (takesGraphs.value ? graphDataset.payload() : null),
+  getBackendName: (id) => backendLabel(id),
   isDirty,
   queryCode,
 });
@@ -1154,10 +1162,13 @@ function isBackendAvailable(id: string): boolean {
   return availableBackends.value.some((backend) => backend.id === id);
 }
 
+/** The id the run bar's pick is kept under: the scratch id until the query is saved. */
+const backendPickId = computed(() => props.scratchId || queryId.value || null);
+
 /** Point the run bar where this query should start: last pick, default, library default. */
 function resolveRunBackend() {
   selectedBackend.value = resolveQueryBackend({
-    lastPick: getLastBackend('query', queryId.value, runEnvironmentName.value),
+    lastPick: getLastBackend('query', backendPickId.value, runEnvironmentName.value),
     environmentDefault: environmentDefaultBackend.value,
     queryDefault: toStoredBackend(defaultBackend.value),
     libraryDefault: libraryDefaultBackend.value,
@@ -1168,7 +1179,7 @@ function resolveRunBackend() {
 /** The run bar's own choice, remembered in this browser for this query. */
 function pickRunBackend(value: string) {
   selectedBackend.value = value;
-  setLastBackend('query', queryId.value, value || null, runEnvironmentName.value);
+  setLastBackend('query', backendPickId.value, value || null, runEnvironmentName.value);
 }
 
 
@@ -1189,6 +1200,8 @@ const argumentSetOptions = computed(() => {
   return options;
 });
 const argumentSetLoading = computed(() => argumentSetsComposable.isLoading.value);
+/** True while this browser's default argument set for the query is being applied. */
+const argumentDefaultPending = ref(false);
 
 /* ------------------------------------------------------------------ *
  * The run sentence (design 3b)
@@ -1209,12 +1222,22 @@ const runInputs = computed<RunBarPick[]>(() => {
     kind: 'arguments',
     value: summary,
     empty: !summary,
+    pending: !summary && (argumentDefaultPending.value || inputsUndetected.value),
     icon: 'arguments',
     title: summary
       ? `Arguments: ${summary} — open the Arguments tab to change them`
       : 'No arguments — open the Arguments tab to choose a set or type values',
   }];
 });
+
+/** The text has parameters the detector has not reported on yet. */
+const inputsUndetected = computed(() =>
+  detectedInputs.value === null && queryCode.value.trim().length > 0 && validationState.value !== 'error');
+
+/** The text has outputs the detector has not reported on yet. */
+const outputsUndetected = computed(() =>
+  (detectedOutputs.value ?? []).length === 0 && queryCode.value.trim().length > 0
+  && (validationState.value === 'idle' || validationState.value === 'validating'));
 
 const argumentsSummary = computed(() => {
   const selection = argumentSetsComposable.selection.value;
@@ -1928,6 +1951,7 @@ const detailsProps = computed(() => ({
     && queryCode.value.trim() !== (loadedVersionQueryString.value ?? '').trim(),
   detectedInputs: detectedInputs.value,
   detectedOutputs: detectedOutputs.value ?? [],
+  signaturePending: inputsUndetected.value || outputsUndetected.value,
   queryType: queryType.value,
   // One version is not a comparison, and a scratch query has no saved
   // versions to compare at all.
@@ -2101,6 +2125,7 @@ async function saveScratch(name: string) {
   if (selectedBackend.value && selectedBackend.value !== effectiveDefaultBackend.value) {
     setLastBackend('query', created.id, selectedBackend.value, runEnvironmentName.value);
   }
+  setLastBackend('query', scratchRecordId, null, runEnvironmentName.value);
   draftsStore.remove(scratchRecordId);
   toast.success(`Saved “${name}” as v1`);
   emit('scratch-saved', { id: created.id, name, libraryId });
@@ -2156,6 +2181,7 @@ watch(
     // not reset the body out from under it.
     if (isScratch.value) return;
     if (!id) {
+      recordPane.cancel();
       if (!props.creationRequest) {
         resetDraftState();
         creationContext.value = null;
@@ -2164,9 +2190,10 @@ watch(
       return;
     }
     if (id === currentQueryId.value && version === selectedVersionNumber.value) {
+      void recordPane.track(id, Promise.resolve());
       return;
     }
-    loadQuery(id, version);
+    void recordPane.track(id, loadQuery(id, version));
   },
   { immediate: true },
 );
@@ -2642,7 +2669,10 @@ const browserDefaults = useBrowserDefaults();
 watch(queryId, (id) => {
   // A share link's values outrank the browser default, as `?argumentSet=` does.
   if (!id || props.preselectArgumentSetId || props.sharedArguments) return;
-  void browserDefaults.applyArgumentSet('query', id, argumentSetsComposable);
+  argumentDefaultPending.value = true;
+  void browserDefaults.applyArgumentSet('query', id, argumentSetsComposable)
+    .catch(() => false)
+    .finally(() => { if (queryId.value === id) argumentDefaultPending.value = false; });
 }, { immediate: true });
 
 onUnmounted(() => {

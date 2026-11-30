@@ -34,22 +34,30 @@ describe('W3C rules suite criteria', () => {
   it('reads the absolute IRI an eval manifest writes', async () => {
     const { entries } = await readW3cRulesEvalSuite('eval');
     const first = entries.find(entry => entry.slug === 'eval-eval-basic-01');
-    expect(first?.criterion).toBe(`${DEFAULT_SUITE_BASE_IRI}eval-basic-01`);
+    expect(first?.criterion).toBe(`${DEFAULT_SUITE_BASE_IRI}eval/eval-basic-01`);
   });
 
-  it('resolves the relative IRIs a document manifest writes against its own location', async () => {
-    // `syntax/manifest.ttl` declares `PREFIX : <manifest#>`, so `:test_1` means
-    // nothing until it is resolved — and resolving it against a placeholder is
-    // how a report ends up citing `http://example.org/…`.
+  it('reads the absolute IRI a document manifest writes', async () => {
     const { entries } = await readW3cRulesDocumentSuite('syntax');
-    expect(entries[0]?.criterion).toBe(`${DEFAULT_SUITE_BASE_IRI}syntax/manifest#test_1`);
+    expect(entries[0]?.criterion).toBe(`${DEFAULT_SUITE_BASE_IRI}syntax/test_1`);
   });
 
-  it('follows the suite base when the snapshot is republished elsewhere', async () => {
+  it('puts every criterion in the folder of its category', async () => {
+    for (const category of [...EVAL_CATEGORIES, ...DOCUMENT_CATEGORIES]) {
+      const read = (EVAL_CATEGORIES as readonly string[]).includes(category)
+        ? readW3cRulesEvalSuite(category as (typeof EVAL_CATEGORIES)[number])
+        : readW3cRulesDocumentSuite(category as (typeof DOCUMENT_CATEGORIES)[number]);
+      for (const entry of (await read).entries) {
+        expect(entry.criterion, entry.slug).toMatch(new RegExp(`^${DEFAULT_SUITE_BASE_IRI}${category}/[^/#]+$`));
+      }
+    }
+  });
+
+  it('keeps an absolute entry IRI when the suite base changes', async () => {
     resetEarlReportConfig({ earlReport: { suiteBaseIri: 'https://example.org/tests' } });
     try {
       const { entries } = await readW3cRulesDocumentSuite('wellformed');
-      expect(entries[0]?.criterion).toContain('https://example.org/tests/wellformed/manifest#');
+      expect(entries[0]?.criterion).toMatch(/^https:\/\/w3c\.github\.io\/rdf-tests\/sparql-rl\/wellformed\//);
     } finally {
       resetEarlReportConfig();
     }

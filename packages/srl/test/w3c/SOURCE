@@ -1,14 +1,40 @@
 W3C SPARQL-RL test suite — vendored snapshot
 Source: https://github.com/w3c/data-shapes/tree/gh-pages/shacl12-test-suite/tests/sparql-rl
-Branch: gh-pages
-Commit: eacdef4528d66ee116f0ac9118d968c5717c7233
+Branch: srl-impl-reports (not yet merged to gh-pages)
+Commit: 072521fe7526b2868002c2a83f121686a2b5bc67
 Dirs:   syntax/ wellformed/ stratification/ eval/ eval2/ examples/
 
 How the snapshot was made: every directory above, README.md and
-manifest-sparql-rl.ttl were taken unchanged from gh-pages at eacdef45. There
-is no local change.
+manifest-sparql-rl.ttl were taken unchanged from srl-impl-reports at 072521fe.
+There is no local change. Refresh from gh-pages when that branch merges.
 
-What this refresh changed, relative to the previous pin, #1455 at 335659b7:
+What this refresh changed, relative to gh-pages at eacdef45:
+
+  072521fe branches from eacdef45 and changes only README.md and the seven
+  manifest headers. No test file and no entry changes.
+
+  Each manifest now names its entries with an absolute prefix,
+  PREFIX : <https://w3c.github.io/rdf-tests/sparql-rl/FOLDER/>, and sets
+  mf:assumedTestBase <https://w3c.github.io/rdf-tests/sparql-rl/>. The
+  criterion IRIs, and so earl:test in a conformance report, change:
+
+    syntax/ wellformed/ stratification/
+      .../rdf-tests/shacl/shacl12/syntax/manifest#test_1
+      -> https://w3c.github.io/rdf-tests/sparql-rl/syntax/test_1
+    eval/ eval2/ examples/
+      .../rdf-tests/shacl/shacl12/eval-basic-01
+      -> https://w3c.github.io/rdf-tests/sparql-rl/eval/eval-basic-01
+
+  The suite base in packages/api/package.json (earlReport.suiteBaseIri) is
+  https://w3c.github.io/rdf-tests/sparql-rl/ to match.
+
+  README.md adds the pass criteria for each test type, and says where
+  implementation reports go: shacl12-test-suite/reports/sparql-rl/.
+
+  Entries: unchanged, 367 in all. Every entry passes.
+
+What the refresh before that changed, relative to the previous pin, #1455 at
+335659b7:
 
   #1455 merged as 84008f4. On merge it changes only the rdfs:label of the
   eval and eval2 manifests.
@@ -98,7 +124,8 @@ What the refresh before those changed, relative to gh-pages at 9c863967:
   Entries: syntax 139 -> 212, wellformed 8 -> 33, stratification 10 -> 21,
   eval 35 -> 59; eval2 6 and examples 5 are unchanged. 336 in all.
 
-Previous pins, for reference: 335659b7c7a7eab2ff2122f979c434a2dbb14a05
+Previous pins, for reference: eacdef4528d66ee116f0ac9118d968c5717c7233
+(gh-pages), 335659b7c7a7eab2ff2122f979c434a2dbb14a05
 (#1455, branch inuse-tests), 752769264137d192b3d603075162819466c46690
 (gh-pages, after #1380 merged), 643cf6a7ce95e63457b7b293c1c22819af1cbb71
 (#1380, the last head of srl-group-tests), 87514ecb410bedb6cd0640b980b4b7bc10f2f411

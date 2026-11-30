@@ -1,7 +1,7 @@
-# Authoring and running SHACL 1.2 rules
+# Authoring and running SPARQL-RL rules
 
-sqlib stores and runs inference rules written in SRL, the rule language of the
-SHACL 1.2 Rules specification. This guide describes:
+sqlib stores and runs inference rules written in SRL (SPARQL-RL), the rule
+language of the SPARQL 1.2 RL specification. This guide describes:
 
 - the entities of a rule set,
 - how to write a document,
@@ -259,7 +259,7 @@ an incoming `RDF_GRAPH` edge. See [query groups](query-groups.md).
 
 ## The W3C conformance suite
 
-The SHACL 1.2 Rules test suite is in `packages/srl/test/w3c`. The file `SOURCE`
+The SPARQL-RL test suite is in `packages/srl/test/w3c`. The file `SOURCE`
 in that directory records the pinned commit. The pinned snapshot has six
 categories:
 
@@ -310,7 +310,7 @@ suite.
 
 SRL in this repository has an extension, `TUPLE( … )`. With it, a rule can read
 and write ordered tuples of RDF terms, in addition to triples. The extension is
-**not part of SHACL 1.2 Rules**. Other tools cannot read a document that uses
+**not part of SPARQL-RL**. Other tools cannot read a document that uses
 it.
 
 The `ruleTuples` feature flag (`FEATURE_RULE_TUPLES`) controls the extension.

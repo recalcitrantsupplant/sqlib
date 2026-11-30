@@ -82,12 +82,12 @@ model. To build a server image without it, pass
 on and the packages are missing, the server still starts and logs a warning.
 Each assistant turn then fails with a message that names the missing packages.
 
-**`ruleTuples`.** Its extension is not part of SHACL 1.2 Rules, so other tools
+**`ruleTuples`.** Its extension is not part of SPARQL-RL, so other tools
 cannot read a document that uses it. A build that did not ask for the extension
 must not give an author a way to write such a document. See the section below.
 
 **`ruleAggregates`.** Off for the same reason as `ruleTuples`: `GROUP` is not
-yet in SHACL 1.2 Rules.
+yet in SPARQL-RL.
 
 `rulesAllowInvalidSave` is off because a person should save a document that does
 not parse only by an explicit choice. It is on in the rules-conformance recipe,

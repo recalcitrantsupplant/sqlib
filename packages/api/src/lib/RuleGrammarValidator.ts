@@ -82,7 +82,7 @@ export class RuleGrammarValidator {
     return {
       validations: [srl, sparql],
       valid: false,
-      error: `Not valid SHACL Rules (SRL) or SPARQL: ${srl.error ?? ''}`.trim(),
+      error: `Not valid SPARQL-RL (SRL) or SPARQL: ${srl.error ?? ''}`.trim(),
     };
   }
 
