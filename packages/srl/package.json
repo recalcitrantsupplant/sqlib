@@ -12,7 +12,7 @@
     "url": "https://github.com/recalcitrantsupplant/sqlib/issues"
   },
   "type": "module",
-  "description": "SHACL 1.2 Shape Rules Language (SRL) — parser, generator, SPARQL-UPDATE compiler and stratifier, built as a Traqula grammar extension.",
+  "description": "SPARQL-RL (SRL) — parser, generator, SPARQL-UPDATE compiler and stratifier, built as a Traqula grammar extension.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {

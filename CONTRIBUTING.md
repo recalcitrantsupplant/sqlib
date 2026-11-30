@@ -44,7 +44,7 @@ will probably use:
 | `just rauthy-up` / `just rauthy-down` / `just clean-rauthy` | Start, stop or delete that Rauthy alone |
 | `just clean-dev-auth` | Delete the library store and grants of `dev-auth` |
 | `just run-frontend [API_URL]` | Nuxt dev server on port 3001, pointed at `http://localhost:3005` by default |
-| `just run-local-rules-tests` | API as a rules workbench with the W3C SHACL 1.2 Rules suite seeded as runnable Tests, in its own store |
+| `just run-local-rules-tests` | API as a rules workbench with the W3C SPARQL-RL suite seeded as runnable Tests, in its own store |
 | `just run-frontend-rules` | The SPA with the matching feature flags. The API and the SPA read separate environments, so you must set both |
 | `just clean-local-rules-tests` | Delete the rules-test store |
 | `just run-local-patch-demo` / `just run-frontend-patch-demo` | The RDF Patch demo library and its SPA |
@@ -212,7 +212,7 @@ The test layout of each package:
 | --- | --- | --- |
 | `api` | `packages/api/test/` | The large suite. Subdirectories by area: `routes/`, `scenarios/`, `persistence/`, `lib/`, `server/`, `integration/`, `auth/`, `system-store/`, and others. `packages/api/tests/` holds the Playwright demo-page specs. |
 | `web` | `packages/web/test/` | vitest with happy-dom. The Playwright specs are in `packages/web/tests/e2e/`, and the unit run excludes them. |
-| `srl` | `packages/srl/test/` | Includes the W3C SHACL 1.2 Rules harness (`w3c.harness.test.ts` and `w3c/`). |
+| `srl` | `packages/srl/test/` | Includes the W3C SPARQL-RL harness (`w3c.harness.test.ts` and `w3c/`). |
 | `runtime`, `runtime-oxigraph`, `compiler`, `runtime-duckdb`, `runtime-etl`, `runtime-srl`, `cli`, `rdf-delta`, `tools`, `mcp-server` | `packages/<name>/test/` | |
 | `types`, `contracts` | none | Their `test` script is a placeholder. `test.sh` selects only packages whose `test` script names vitest. |
 

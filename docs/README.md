@@ -12,7 +12,7 @@ Each guide covers one task.
 - [guides/rest-api-walkthrough.md](guides/rest-api-walkthrough.md): create a library, save a parameterised query and run it over HTTP.
 - [guides/query-groups.md](guides/query-groups.md): chain queries on the canvas, and send the results of one query into the next.
 - [guides/notebooks.md](guides/notebooks.md): write a runnable notebook about a library, with prose between the queries and a name for each result.
-- [guides/rules-and-srl.md](guides/rules-and-srl.md): write SHACL 1.2 inference rules and run them against a graph.
+- [guides/rules-and-srl.md](guides/rules-and-srl.md): write SPARQL-RL rules and run them against a graph.
 - [guides/mcp-clients.md](guides/mcp-clients.md): connect an MCP client to the server, and see which tools it gets.
 - [guides/publishing-tools.md](guides/publishing-tools.md): publish the queries of a library as MCP tools and HTTP routes for an application.
 - [guides/publishing-ogc-collections.md](guides/publishing-ogc-collections.md): serve five queries of a library as an OGC API Features service for QGIS and other map clients.

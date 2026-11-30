@@ -28,7 +28,7 @@ import {
   type SrlDocumentBlock,
 } from '@/composables/useApiClient';
 
-const SPEC_LINK = 'https://w3c.github.io/data-shapes/shacl12-rules/#relationship-to-sparql';
+const SPEC_LINK = 'https://www.w3.org/TR/sparql12-rl/#relationship-to-sparql';
 
 const props = withDefaults(defineProps<{
   /** The document itself — this tab compiles it. */
