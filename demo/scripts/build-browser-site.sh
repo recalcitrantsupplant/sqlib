@@ -1,7 +1,7 @@
 #!/bin/sh
-# Builds the Rail demo as a static site that needs no sqlib server. The API
-# runs in a Worker in the visitor's browser (packages/api/browser), on the
-# library store that seed.sh builds.
+# Builds the Rail demo as a static site that needs no sqlib server: sqlib's
+# static site (scripts/build-static-site.sh) with the Rail library, the demo's
+# settings, people and grants, and the map page.
 #
 # Usage: build-browser-site.sh [out-dir]
 #
@@ -24,7 +24,6 @@ set -eu
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="${1:-${root}/packages/web/.output/public}"
 store="${DEMO_STORE:-${root}/tmp/demo/store/library.sqlite}"
-site_base="${SITE_BASE:-/}"
 
 if [ ! -s "${store}" ]; then
   state="$(dirname "$(dirname "${store}")")"
@@ -34,46 +33,30 @@ if [ ! -s "${store}" ]; then
     sh "${root}/demo/scripts/seed.sh"
 fi
 
-# The web app, with the demo's feature flags and the API in the browser.
+# The static site, with the demo's feature flags in the web app.
 (
   set -a
   # shellcheck disable=SC1091
   . "${root}/demo/server.env"
   set +a
-  cd "${root}/packages/web"
-  NUXT_PUBLIC_API_BASE_URL=browser NUXT_PUBLIC_OGC_MAP=true NUXT_APP_BASE_URL="${site_base}" pnpm exec nuxt generate
+  sh "${root}/scripts/build-static-site.sh" "${out}"
 )
-if [ "${out}" != "${root}/packages/web/.output/public" ]; then
-  rm -rf "${out}"
-  mkdir -p "${out}"
-  cp -a "${root}/packages/web/.output/public/." "${out}/"
-fi
 
-# The API Worker, its WebAssembly and the library.
-etl_output="${DEMO_ETL_OUTPUT:-$(dirname "$(dirname "${store}")")/etl-output}"
-if [ -d "${etl_output}" ]; then export SQLIB_BROWSER_ETL_OUTPUT="${etl_output}"; fi
-(cd "${root}/packages/api" && node browser/build.mjs "${out}/sqlib-api")
-rm -f "${out}"/sqlib-api/*.map
+# The library, and the settings, people and grants the API starts with.
 cp "${store}" "${out}/sqlib-api/library.sqlite"
-
-node -e '
-  const [file, duckdb] = process.argv.slice(1);
-  const config = { apiBaseUrl: "browser", ...(duckdb ? { duckdbBaseUrl: duckdb } : {}) };
-  require("node:fs").writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
-' "${out}/config.json" "${DUCKDB_BASE_URL:-}"
+etl_output="${DEMO_ETL_OUTPUT:-$(dirname "$(dirname "${store}")")/etl-output}"
+set -- --env "${root}/demo/server.env" --people "${root}/demo/people.json" --grants "${root}/demo/grants.ttl"
+if [ -d "${etl_output}" ]; then set -- "$@" --etl-output "${etl_output}"; fi
+if [ "${SQLIB_BROWSER_READ_ONLY:-}" = "true" ]; then set -- "$@" --read-only; fi
+node "${root}/packages/api/browser/site-config.mjs" "$@" > "${out}/sqlib-api/site.json"
 
 # The map page, a client of the Rail library's OGC API Features service.
 (cd "${root}/demo/ogc-map" && pnpm install --frozen-lockfile && node build.mjs "${out}/map")
 printf '{\n  "service": "rail"\n}\n' > "${out}/map/config.json"
-
-# Cache rules for hosts that read a `_headers` file, such as Cloudflare static
-# assets. The `_nuxt` files have a content hash in their names. The API files
-# do not, so a browser checks them with the ETag on each load.
-cat > "${out}/_headers" <<'EOF'
-/_nuxt/*
-  Cache-Control: public, max-age=31536000, immutable
-/sqlib-api/*
-  Cache-Control: public, max-age=0, must-revalidate
-EOF
+node -e '
+  const fs = require("node:fs");
+  const file = process.argv[1];
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), ogcMap: true }, null, 2) + "\n");
+' "${out}/config.json"
 
 echo "build-browser-site: wrote ${out}"

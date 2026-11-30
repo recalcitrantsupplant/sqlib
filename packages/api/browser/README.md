@@ -1,8 +1,36 @@
 # The API in a browser Worker
 
 This directory builds the sqlib API to run in a dedicated Web Worker, with no
-server. The Rail demo uses it to deploy as static files
-(`demo/scripts/build-browser-site.sh`). Other deployments run the Node server.
+server. `scripts/build-static-site.sh` builds sqlib as a static site with it,
+and CI publishes that site as the `sqlib-static` image (`Dockerfile.static`).
+The site carries no library. The Rail demo adds its library and settings
+(`demo/scripts/build-browser-site.sh`).
+
+## A site's library and settings
+
+A site adds two files beside the Worker. Both are optional.
+
+| File | Use | Without it |
+| --- | --- | --- |
+| `sqlib-api/library.sqlite` | The library a visitor starts from: a sqlib SQLite store | An empty library, with only the System library |
+| `sqlib-api/site.json` | Settings applied over the bundle's, and files the API reads, such as demo people and grants | Auth off and writes open |
+
+`site-config.mjs` writes `site.json` from a server env file:
+
+```sh
+node browser/site-config.mjs --env demo/server.env --people demo/people.json \
+  --grants demo/grants.ttl [--etl-output DIR] [--read-only] > site/sqlib-api/site.json
+```
+
+It replaces the env file's paths with the Worker's (`paths.mjs`), and drops
+the settings that only a server uses, such as the port. By default the site is
+writable: see below.
+
+A visitor can also open a library file in the running site, from the
+"Library in this browser" menu in the rail. The Worker keeps the file in OPFS
+and starts from it in place of the site's library, until "Reset library". A
+file the API cannot start on is dropped, and the next load starts from the
+site's library.
 
 ## How it works
 
@@ -15,7 +43,7 @@ Worker with no socket. Each request from the page goes through
 | Node module | In the Worker |
 | --- | --- |
 | `node:sqlite` | `shims/sqlite.mjs`, on `@sqlite.org/sqlite-wasm` (`oo1`, synchronous) |
-| `fs`, `fs/promises` | `shims/fs.mjs`, an in-memory file system. Build-time files (people, grants, system-store assets, ETL output) are seeded into it |
+| `fs`, `fs/promises` | `shims/fs.mjs`, an in-memory file system. The system-store assets, and the files in `site.json` (people, grants, ETL output), are seeded into it |
 | `http`, `https` | `shims/http.mjs`, the request and response objects that `light-my-request` needs |
 | `crypto` | `shims/crypto.mjs`: Web Crypto, and `@noble/hashes` for the synchronous `createHash` |
 | `stream`, `events` | `readable-stream` and `events` from npm |
@@ -26,8 +54,9 @@ Worker with no socket. Each request from the page goes through
 | everything else | `unenv` |
 
 Swagger, the assistant, OpenTelemetry and `pino-pretty` are left out.
-`process.env` is fixed at build time from `demo/server.env`, with the paths
-moved under `/opt/sqlib-demo` and the settings in `demoEnv()` in `build.mjs`.
+`process.env` starts from `browserEnv()` in `build.mjs`: auth off, writes
+open, and the store under `/opt/sqlib`. The Worker applies a site's
+`site.json` over it before the API starts.
 
 ## Build
 
@@ -44,7 +73,7 @@ The outdir holds:
 | `sqlite3.wasm` | 0.41 MB | At start |
 | `sqlib-duckdb.js` | 0.05 MB | On the first ETL call |
 
-The page also serves `library.sqlite` beside them. duckdb-wasm itself
+A site may serve `library.sqlite` and `site.json` beside them. duckdb-wasm itself
 (`duckdb-eh.wasm`, 34 MB, 7.6 MB gzip) comes from jsDelivr by default, because
 one file of that size is larger than some static hosts accept. Set
 `duckdbBaseUrl` to serve it from elsewhere.
@@ -52,13 +81,13 @@ one file of that size is larger than some static hosts accept. Set
 | Setting | Use |
 | --- | --- |
 | `SQLIB_BROWSER_MINIFY=false` | Do not minify |
-| `SQLIB_BROWSER_ETL_OUTPUT=<dir>` | Embed the seeded ETL runs' output files |
 | `SQLIB_BROWSER_META=<file>` | Write the esbuild metafile, to see what takes the space |
 
 ## The protocol
 
 `protocol.ts` defines the messages. The page sends `init` once, with the URLs
-of the library and the WebAssembly, and the API base URL that the page uses.
+of the library, the site settings and the WebAssembly, the API base URL that
+the page uses, and the bytes of a library file the visitor opened, if any.
 The Worker sets `SQLIB_OGC_BASE_URL` from it, so OGC API Features links lead
 back to the Worker. The Worker answers `ready` or `failed`.
 After that, each `request` gets one `response`, with the status, headers and
@@ -66,20 +95,21 @@ body bytes. `packages/web/src/lib/browserApi.ts` is the client in the web app.
 
 ## Writable, and kept in the browser
 
-The build is writable. A visitor can edit any item and create libraries, and
+A site is writable. A visitor can edit any item and create libraries, and
 their changes stay in that browser. Nothing they change reaches another
 visitor.
 
 | Part | How |
 | --- | --- |
-| Writes | `build.mjs` sets `SQLIB_READ_ONLY=false` and `SQLIB_DEMO_WRITABLE=true` (see `src/config/demoMode.ts`), and `SQLIB_AUTH_ALLOW_LIBRARY_CREATE=all` |
-| Grants | `demo-grants.mjs` adds write and delete on every library in `demo/grants.ttl`, and ad hoc updates on every backend in it |
-| ETL | Open to every visitor, because duckdb-wasm runs the SQL in their browser. On a server, ETL SQL stays administrator-only |
+| Writes | With no `site.json`, auth is off. `site-config.mjs` sets `SQLIB_READ_ONLY=false`, `SQLIB_DEMO_WRITABLE=true` in demo mode (see `src/config/demoMode.ts`), and `SQLIB_AUTH_ALLOW_LIBRARY_CREATE=all` |
+| Grants | `demo-grants.mjs` adds write and delete on every library in the grants file, and ad hoc updates on every backend in it |
+| ETL | Open to every visitor in a demo, because duckdb-wasm runs the SQL in their browser. On a server, ETL SQL stays administrator-only |
 | Storage | The Worker keeps its SQLite databases in OPFS (the `opfs-sahpool` VFS) |
-| A new library file | The Worker keeps the SHA-256 of the file the stored databases came from. When the site ships a different file, it deletes them and starts from the new one |
-| Reset | "Reset demo" in the account menu deletes them and reloads |
+| A new library or settings | The Worker keeps the SHA-256 of the library file and `site.json` the stored databases came from. When the site ships a different one, it deletes them and starts again |
+| Reset | "Reset library" in the "Library in this browser" menu deletes them, and any opened file, and reloads |
 
-`SQLIB_BROWSER_READ_ONLY=true` builds a read-only site instead.
+`site-config.mjs --read-only` (or `SQLIB_BROWSER_READ_ONLY=true` for the Rail
+demo's script) writes a read-only site instead.
 
 ## Limits
 
@@ -95,7 +125,8 @@ visitor.
   copy in memory, and its changes go when it closes. This is not tested.
 - ETL output files are in the Worker's in-memory file system, so a reload
   loses them. The runs that name them stay.
-- A browser with no OPFS keeps nothing, and the account menu has no reset.
+- A browser with no OPFS keeps nothing, and the menu has no reset. A file
+  the visitor opens there lasts until the page reloads.
 
 ## Tests
 
@@ -112,4 +143,4 @@ The scripts in `test/` run in headless Chromium through Playwright.
 | `compare.mjs <site A> <site B>` | Times app start and screen changes on two deployments |
 
 `harness.html` is the page that `parity.mjs` and `smoke.mjs` open. Copy it
-into the outdir with `library.sqlite`.
+into the outdir with `library.sqlite` and `site.json`.
