@@ -75,3 +75,24 @@ test('keeps the results table at the panel edge after a column resize', async ({
   const tableBox = (await table.boundingBox())!;
   expect(tableBox.x + tableBox.width).toBeGreaterThanOrEqual(scrollBox.x + scrollBox.width - gutter - 1);
 });
+
+/*
+ * Three columns fit in a narrow results panel. With a column cap floor of
+ * 240 px, a panel narrower than about 820 px pushed the third column out of
+ * view behind a horizontal scrollbar.
+ */
+test('fits three result columns in a narrow results panel', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.goto('/tests/query-results-bench?rows=40', { waitUntil: 'domcontentloaded' });
+
+  const scroll = page.locator('.table-scroll').first();
+  await expect(scroll.locator('tbody tr').first()).toBeVisible();
+  await page.waitForTimeout(300);
+
+  const { clientWidth, scrollWidth } = await scroll.evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(clientWidth).toBeLessThan(600);
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+});

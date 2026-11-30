@@ -338,10 +338,10 @@ pnpm --filter @sparql-query-lib/srl test
 
 Before this package, the rules engine ran on a vendored fork of `sparqljs`
 3.7.3. The fork was a tarball in a `vendor/` directory of this repository. Its
-Jison grammars had manual extensions for SHACL rules, aggregation and negation.
+Jison grammars had manual extensions for rules, aggregation and negation.
 
 This package replaced the fork, which is now removed. The rules engine was
-written again against the current SHACL 1.2 Rules draft, as a Traqula grammar
+written again against the current SPARQL 1.2 RL draft, as a Traqula grammar
 extension. `packages/api` uses this package through two entry points:
 `src/lib/RuleStratifier.ts` and `src/lib/RuleGrammarValidator.ts`.
 

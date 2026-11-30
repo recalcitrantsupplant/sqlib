@@ -203,10 +203,12 @@ const enableFacetsForColumn = (columnId: string) => {
  * Column widths.
  *
  * The table keeps the browser's automatic layout, so a column is as wide as
- * its widest value, up to a cap. The cap is a third of the visible table, with
- * a floor of `MIN_DEFAULT_MAX_WIDTH`, so at least three capped columns fit on
- * screen. Each cell draws its content in a `.dt-cell` box that carries the
- * width; a `td` cannot carry a `max-width` in automatic layout.
+ * its widest value, up to a cap. The cap is a third of the visible table, so
+ * three capped columns fit on screen. Its floor, `MIN_DEFAULT_MAX_WIDTH`, is
+ * low enough that three columns still fit in a results panel of about 460 px.
+ * With a floor of 240 px, a panel narrower than about 820 px pushed the third
+ * column out of view. Each cell draws its content in a `.dt-cell` box that
+ * carries the width; a `td` cannot carry a `max-width` in automatic layout.
  *
  * A column the user drags gets a fixed width in `columnWidths`, which may be
  * above the cap. Double-clicking the handle drops it back to automatic.
@@ -217,7 +219,7 @@ const enableFacetsForColumn = (columnId: string) => {
  * over the columns and moves the edge the user dragged.
  */
 const ROW_NUMBER_COLUMN_ID = "row-number"
-const MIN_DEFAULT_MAX_WIDTH = 240
+const MIN_DEFAULT_MAX_WIDTH = 120
 const MIN_COLUMN_WIDTH = 60
 /** Cell padding plus the border, which `.dt-cell` widths leave out. */
 const CELL_CHROME_WIDTH = 17

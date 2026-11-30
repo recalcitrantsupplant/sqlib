@@ -358,7 +358,8 @@ what they see.
 
 | Name | Default | Effect |
 | --- | --- | --- |
-| `SQLIB_DEMO` | `false` | Exactly `true` turns it on. The server refuses to start unless `SQLIB_READ_ONLY=true` and `SQLIB_AUTH_MODE=anonymous`. |
+| `SQLIB_DEMO` | `false` | Exactly `true` turns it on. The server refuses to start unless `SQLIB_READ_ONLY=true` (or `SQLIB_DEMO_WRITABLE=true`) and `SQLIB_AUTH_MODE=anonymous`. |
+| `SQLIB_DEMO_WRITABLE` | `false` | Exactly `true` lets demo mode start with `SQLIB_READ_ONLY=false`, and lets every caller store and run ETL SQL. It is for a server that serves one visitor, such as the browser build (`packages/api/browser`). Do not set it on a shared server. |
 | `SQLIB_DEMO_PEOPLE` | unset | A JSON file of demo people. Unset gives demo mode with no people. A file that cannot be read or parsed stops the start. |
 
 The people file:
@@ -585,7 +586,7 @@ not.
 
 | Name | Default | Effect |
 | --- | --- | --- |
-| `SEED_W3C_RULES_SUITE` | unset | Set to exactly `true` to seed the W3C SHACL 1.2 Rules suite as runnable tests at startup. Requires the `rulesSuite` and `tests` flags. Seeding is idempotent. |
+| `SEED_W3C_RULES_SUITE` | unset | Set to exactly `true` to seed the W3C SPARQL-RL suite as runnable tests at startup. Requires the `rulesSuite` and `tests` flags. Seeding is idempotent. |
 | `W3C_RULES_SUITE_DIR` | the suite directory inside `packages/api` | Where that suite is read from. A relative path resolves against the API package root. |
 | `SEED_PATCH_DEMO` | unset | Set to exactly `true` to seed the RDF patch demo library at startup. Requires the `queries` flag. |
 | `SYSTEM_STORE_ASSET_DIR` | `system-store` inside `packages/api` | Where the preloaded system library's assets are read from. |

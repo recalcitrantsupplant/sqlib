@@ -259,7 +259,7 @@ export interface ExportedEtlJob {
 }
 
 /**
- * A SHACL 1.2 rule set, as the SRL document the server would export for it.
+ * A SPARQL-RL rule set, as the SRL document the server would export for it.
  *
  * Carried as text, not compiled: compiling and layering a rule set needs the
  * `srl` package, which a runner of rule sets has anyway, and the document is

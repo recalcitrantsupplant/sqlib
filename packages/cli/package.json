@@ -12,7 +12,7 @@
     "url": "https://github.com/recalcitrantsupplant/sqlib/issues"
   },
   "type": "module",
-  "description": "sqlib on the command line: run SPARQL queries, ETL jobs and SHACL 1.2 rule sets in process, with no sqlib server.",
+  "description": "sqlib on the command line: run SPARQL queries, ETL jobs and SPARQL-RL rule sets in process, with no sqlib server.",
   "bin": {
     "sqlib": "./dist/cli.js"
   },

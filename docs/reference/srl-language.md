@@ -1,6 +1,6 @@
 # SRL language reference
 
-SRL is the surface syntax sqlib uses for SHACL 1.2 inference rules. The parser,
+SRL is the surface syntax sqlib uses for SPARQL-RL rules. The parser,
 well-formedness checker, stratifier and SPARQL compiler are in `packages/srl`.
 
 This page documents what the parser accepts and what each stage reports. For
@@ -335,9 +335,9 @@ the rule set owns them.
 
 ## The rule-tuples extension
 
-**This extension is not part of SHACL 1.2 Rules.** `TUPLE( … )` is an extension
+**This extension is not part of SPARQL-RL.** `TUPLE( … )` is an extension
 to the language. The `ruleTuples` feature flag (`FEATURE_RULE_TUPLES`) controls
-it, and is **off by default**. Other SHACL 1.2 Rules tools cannot read a
+it, and is **off by default**. Other SPARQL-RL tools cannot read a
 document that uses it.
 
 With the extension off, `TUPLE` is a syntax error:

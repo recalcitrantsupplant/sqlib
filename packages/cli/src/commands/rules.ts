@@ -18,7 +18,7 @@ import { CliError, openOutput, rdfFormat, rdfFormatOf, readInput, type Io } from
 export const RULES_HELP = `sqlib rules run --srl <rules.srl> [options]
 sqlib rules run --bundle <bundle.json> --rule-set <key> [options]
 
-Run a SHACL 1.2 rule set from an SRL document, in process.
+Run a SPARQL-RL rule set from an SRL document, in process.
 
   --srl <path|->            the SRL document: rules and DATA blocks
   --bundle <path>           an export bundle, from 'sqlib pull'

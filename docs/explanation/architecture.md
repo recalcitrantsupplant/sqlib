@@ -18,7 +18,7 @@ it, or code that runs without it.
 | `contracts` | Generated JSON Schema and zod schemas for each entity and route | none |
 | `tools` | The MCP tool catalogue: 107 tool definitions and a registry | `contracts` |
 | `types` | Shared constants and types, including the feature-flag table | none |
-| `srl` | The SHACL 1.2 Shape Rules Language parser, compiler and stratifier | none |
+| `srl` | The SPARQL-RL parser, compiler and stratifier | none |
 | `rdf-delta` | Calculates what a SPARQL update would add and remove, without running it | none |
 | `compiler` | The SPARQL parser: parse, detect parameters, apply arguments, compile verified templates | `runtime` |
 | `runtime` | The parser-free runtime that a static export bundle runs on | none |

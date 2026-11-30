@@ -167,7 +167,7 @@ export default async function (fastify: FastifyInstance) {
       const validation = ruleValidator.validateWithAllGrammars(ruleString);
       const allowInvalidSave = getFeatureFlags().rulesAllowInvalidSave && body.allowInvalidSave === true;
       if (!validation.valid && !allowInvalidSave) {
-        throw new RouteError(400, { error: validation.error ?? 'Provided ruleString is not valid SHACL Rules syntax' });
+        throw new RouteError(400, { error: validation.error ?? 'Provided ruleString is not valid SPARQL-RL syntax' });
       }
 
       const created = await createRuleVersion(parent.$id, {
@@ -304,7 +304,7 @@ export default async function (fastify: FastifyInstance) {
     const ruleString = String(body.ruleString || '');
     const validation = ruleValidator.validateWithAllGrammars(ruleString);
     if (!validation.valid || !validation.normalized) {
-      return reply.status(400).send({ error: validation.error ?? 'Provided ruleString is not valid SHACL Rules syntax' });
+      return reply.status(400).send({ error: validation.error ?? 'Provided ruleString is not valid SPARQL-RL syntax' });
     }
     const normalized = ensureTrailingSemicolon(validation.normalized);
     return reply.send({
@@ -342,7 +342,7 @@ function resolveRuleProgram(
 
   const fallback = (ruleString ?? '').trim();
   if (!fallback) {
-    return { error: 'Stored rule is not valid SHACL Rules syntax' };
+    return { error: 'Stored rule is not valid SPARQL-RL syntax' };
   }
   return { program: ensureTrailingSemicolon(fallback) };
 }

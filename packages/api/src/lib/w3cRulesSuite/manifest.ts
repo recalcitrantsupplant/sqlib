@@ -45,17 +45,14 @@ const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
 /**
  * The base a category's manifest is resolved against.
  *
- * It used to be immaterial — a placeholder, because only the last path segment
- * of a file IRI was ever read back out. It stopped being immaterial when the
- * EARL conformance profile started citing manifest entries: `syntax/` writes
- * `PREFIX : <manifest#>`, so `:test_1` *is* a relative IRI and its resolved
- * value is the criterion a reviewer looks up. Resolving against the location
- * the snapshot was published at makes that value the real one;
- * `eval/manifest.ttl`, whose entries carry an absolute prefix already, is
- * unaffected either way.
+ * A relative entry IRI resolves against this, and the resolved value is the
+ * criterion that an EARL conformance report cites. Each manifest of the
+ * vendored snapshot names its entries with an absolute prefix,
+ * `<https://w3c.github.io/rdf-tests/sparql-rl/FOLDER/>`, so the base has no
+ * effect on its criteria. It has an effect again if a refreshed manifest
+ * writes `PREFIX : <manifest#>`, as `syntax/` did before.
  *
- * Configurable through `SQLIB_EARL_SUITE_BASE_IRI` because a fork republishing
- * the suite elsewhere has different criterion IRIs and the same files. See
+ * Set by `earlReport.suiteBaseIri` in `packages/api/package.json`. See
  * `config/earlReport.ts`.
  */
 function manifestBase(category: string): string {

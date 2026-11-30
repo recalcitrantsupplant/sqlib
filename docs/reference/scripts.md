@@ -61,7 +61,7 @@ checks for Node 26 and pnpm.
 
 | Recipe | What it does |
 | --- | --- |
-| `run-local-rules-tests` | API on `http://localhost:3005` in its own store, seeded with the W3C SHACL 1.2 Rules suite as runnable tests. Queries, groups, rules, data graphs and tests on. Benchmarks and ETL off. Invalid save on, because a third of the documents in the suite must not parse. Seeding is idempotent |
+| `run-local-rules-tests` | API on `http://localhost:3005` in its own store, seeded with the W3C SPARQL-RL suite as runnable tests. Queries, groups, rules, data graphs and tests on. Benchmarks and ETL off. Invalid save on, because a third of the documents in the suite must not parse. Seeding is idempotent |
 | `run-frontend-rules API_URL=http://localhost:3005` | The web UI with the `NUXT_PUBLIC_FEATURE_*` flags matching that API |
 | `clean-local-rules-tests` | Deletes `packages/api/tmp/rules-tests-store` |
 | `run-local-patch-demo` | API on `http://localhost:3005` in its own store, seeded with a demo library of update queries for reading RDF patch previews. Queries, backends and data graphs on. All other features off |
