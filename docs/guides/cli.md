@@ -5,34 +5,41 @@ with no sqlib server. It is for pipelines, for example a container that reads
 rows, converts them to RDF, infers over them and writes the result, with no
 HTTP between the steps.
 
-It runs the same code as the server:
+## Run your first query
 
-- The parser of the server compiles a query, and the splice of the export
-  runtime applies its arguments.
-- An ETL job goes through the ETL loop of the server.
-- A rule set goes through the rule runner of the server.
+The command is not on npm yet. Build it from a clone of this repository. It
+needs Node 22.4 or later, and installs the native binding of DuckDB:
 
-Two tests check this: `packages/api/test/lib/etlParity.test.ts` and
-`packages/api/test/lib/srlParity.test.ts`. The plan is in
-[cli-and-in-process-runs.md](../proposals/cli-and-in-process-runs.md).
+```sh
+pnpm install
+pnpm --filter "@sparql-query-lib/cli..." build
+alias sqlib="node $PWD/packages/cli/dist/cli.js"
+```
 
-## Running it
+Save two people as `people.ttl`, and a query with a `city` parameter as
+`by-city.rq`:
 
-Status:
+```turtle
+@prefix ex: <http://example.org/> .
+ex:alice ex:name "Alice" ; ex:city ex:Perth .
+ex:bob ex:name "Bob" ; ex:city ex:Darwin .
+```
 
-- Done: the packages are ready to publish, and pass the same install checks as
-  the static-export runtime.
-- To do: publish them to npm. After that, `npm install -g
-  @sparql-query-lib/cli` installs the command.
+```sparql
+PREFIX ex: <http://example.org/>
+SELECT ?name WHERE { VALUES ?city { UNDEF } ?p ex:city ?city ; ex:name ?name } LIMIT 0001
+```
 
-To run it now, use one of these:
+Run it for Perth, with a page size of 20:
 
-- **From this repository.** `pnpm install && pnpm build`, then
-  `node packages/cli/dist/cli.js <command>`.
-- **In a container.** Build `examples/docker/cli-minimal` from the repository
-  root. See [Container images](#container-images) below.
+```sh
+sqlib query --file by-city.rq --data people.ttl --arg 'city=<http://example.org/Perth>' --limit 1=20
+```
 
-It needs Node 22.4 or later. The native binding of DuckDB is installed with it.
+The command prints SPARQL Results JSON with one binding, `"value": "Alice"`.
+
+To run the command in a container instead, build `examples/docker/cli-minimal`
+from the repository root. See [Container images](#container-images).
 
 ## Commands
 
@@ -261,6 +268,26 @@ sqlib etl run --job customers.json \
   and copies the RDF out. DuckDB never reads the blob store.
 
 The two Azure examples need a storage account, so CI builds neither.
+
+## How it matches the server
+
+The command runs the same code as the server:
+
+- The parser of the server compiles a query, and the splice of the export
+  runtime applies its arguments.
+- An ETL job goes through the ETL loop of the server.
+- A rule set goes through the rule runner of the server.
+
+Two tests check this: `packages/api/test/lib/etlParity.test.ts` and
+`packages/api/test/lib/srlParity.test.ts`. The plan is in
+[cli-and-in-process-runs.md](../proposals/cli-and-in-process-runs.md).
+
+## Publication status
+
+- Done: the packages are ready to publish, and pass the same install checks as
+  the static-export runtime.
+- To do: publish them to npm. After that, `npm install -g
+  @sparql-query-lib/cli` installs the command.
 
 ## What it does not do yet
 

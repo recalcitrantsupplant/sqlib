@@ -1,161 +1,153 @@
-# Publishing queries as an OGC API Features service
+# Publishing an OGC API Features service
 
-sqlib can serve stored SELECT queries as an OGC API Features service. Map
-clients such as QGIS, and OGC tools such as OWSLib, then read GeoJSON
-features, with paging, `bbox`, `datetime` and attribute filters.
+This guide serves five buildings as an OGC API Features service at
+`/ogc/survey`, and reads one of them back by name. Map clients such as QGIS,
+and OGC tools such as OWSLib, can then read the buildings as GeoJSON features,
+with paging, `bbox`, `datetime` and attribute filters.
 
-The design and the reasons for it are in
-[proposals/ogc-services.md](../proposals/ogc-services.md). Two starter sets
-are in [`docs/examples/ogc`](../examples/ogc).
+An OGC service is an item of a library, listed under OGC in the web app. It
+stores a path, a backend, and one pinned query version for each of its slots.
+The collections query returns the collections that the service exposes, so a
+new collection in the data is served with no edit and no restart.
 
-## What you get
-
-An OGC service is an item of a library, listed under OGC in the web app. A
-library can have any number of services. Each service has a path of one to
-three segments, and is served at `/ogc/{path}`:
-
-| Route | Answers | Query |
+| Slot | Required | Answers |
 | --- | --- | --- |
-| `/ogc/{path}/` | the landing page | none |
-| `/ogc/{path}/conformance` | the conformance classes | none |
-| `/ogc/{path}/api` | an OpenAPI 3.0.3 document | none |
-| `/ogc/{path}/context.jsonld` | the JSON-LD context. See [JSON-LD](#json-ld) | none |
-| `/ogc/{path}/collections` | every collection | collections |
-| `/ogc/{path}/collections/{collectionId}` | one collection | collection |
-| `/ogc/{path}/collections/{collectionId}/items` | a page of features, as GeoJSON | items |
-| `/ogc/{path}/collections/{collectionId}/items/{featureId}` | one feature | item |
-| `/ogc/{path}/collections/{collectionId}/queryables` | the filterable properties, as JSON Schema | queryables |
+| collections | yes | `/collections` |
+| collection | yes | `/collections/{collectionId}` |
+| items | yes | `/collections/{collectionId}/items` |
+| item | yes | `/collections/{collectionId}/items/{featureId}` |
+| queryables | no | `/collections/{collectionId}/queryables` |
 
-A service is five queries and a backend. Each query version is pinned by the
-service version. The queryables query is optional. One query can fill two
-slots: a collections query that also declares `VALUES ?collectionId { UNDEF }`
-is the collection query too.
+One query version can fill both collection slots: a collections query that
+also declares `VALUES ?collectionId { UNDEF }` is the collection query too.
 
-The collections come from the data. A new collection that the collections
-query returns is served with no edit and no restart.
+The [OGC API Features reference](../reference/ogc-api-features.md) gives every
+route, reserved variable name and request parameter. The design and the
+reasons for it are in [proposals/ogc-services.md](../proposals/ogc-services.md).
 
-The service declares OGC API Features Part 1 (Core, GeoJSON, OpenAPI 3.0).
-When its items query is in `cql2` mode, it also declares Part 3 and CQL2-JSON.
+## 1. Set the deployment
 
-## 1. Turn the routes on
+The API and the web build read separate environments
+([feature flags](../reference/feature-flags.md)):
 
-Set `FEATURE_OGC=true`. It turns on the OGC section of the web app and the
-`/ogc-services` routes that store services. The server serves the `/ogc/`
-routes only when `MCP_CATALOGUE` is also `both` (the default) or `published`.
-
-Links in each document are absolute. They start with
-`SQLIB_OGC_BASE_URL` when it is set, for example `https://maps.example.org`.
-If it is not set, they start with the scheme and host of the request, and
-`APP_PUBLIC_BASE_PATH`. Set `SQLIB_OGC_BASE_URL` behind a proxy that does not
-send `X-Forwarded-*` headers.
-
-## 2. Write the queries
-
-Reserved variable names give each variable its role. The service stores no
-other mapping. A name that a query does not use is a feature that the
-service does not offer: an items query without `?minx` has no `bbox` filter.
-
-### Collections and collection
-
-| Name | Where | Role |
+| Process | Setting | Effect |
 | --- | --- | --- |
-| `?collectionId` | output. In the collection query, also alone in a `VALUES` clause | The id in URLs |
-| `?title`, `?description` | output | Shown to clients |
-| `?minx ?miny ?maxx ?maxy` | output, all four or none | The spatial extent, in CRS84 |
-| `?datetimeStart ?datetimeEnd` | output | The temporal extent |
+| API | `FEATURE_OGC=true` | Registers the `/ogc-services` routes that store services, and the `/ogc/{path}` routes that serve them. `FEATURE_QUERIES` must also be on, as it is by default |
+| API | `MCP_CATALOGUE=both` | Serves the management routes and the public routes on one server. This is the default |
+| Web build | `NUXT_PUBLIC_FEATURE_OGC=true` | Shows the OGC section, for authors who make services in the web app. The build reads `FEATURE_OGC` when this is unset |
 
-### Items and item
+`just` and the server image turn on every feature flag, so this guide needs no
+setting with either of them.
 
-| Name | Where | Role |
-| --- | --- | --- |
-| `?collectionId` | alone in a `VALUES` clause | The collection of the request |
-| `?featureId` | output. In the item query, also alone in a `VALUES` clause | The feature id in URLs, as a string |
-| `?feature` | output | The feature IRI. When the query returns it, it is the feature's `id`. A client that fetches `items/{id}` with that IRI then gets 404, so the OGC test suite fails its feature check |
-| `?geometry` | output | A `geo:wktLiteral` or `geo:geoJSONLiteral`. Without it, features have `"geometry": null` |
-| `?minx ?miny ?maxx ?maxy` | one `VALUES` clause | `bbox`, in CRS84 |
-| `?datetimeStart ?datetimeEnd` | one `VALUES` clause | `datetime`. Either can be unbound |
-| `?skipGeometry` | alone in a `VALUES` clause | `true` when the client sends `skipGeometry=true` |
-| `LIMIT 0001`, `OFFSET 0002` | the query's only `LIMIT` and `OFFSET` parameters | The page. The server asks for one more row, to know whether there is a next page |
-| `?numberMatched` | output | The total, from the first row |
-| `?filter`, `?cursor` | alone in a `VALUES` clause | `cql2` mode. See [The cql2 mode](#the-cql2-mode) |
-| `?nextCursor` | output | `cql2` mode: the cursor of the next page |
+In `MCP_CATALOGUE=published` mode the `/ogc/{path}` routes still answer, and
+the `/ogc-services` routes answer `404`. Make the services on an authoring
+server, and serve the same store in `published` mode.
 
-Every other `VALUES` variable of the items query that is alone in its clause
-is a queryable, named by the variable. Every other output column is a feature
-property. The item query takes no queryables, no `bbox` and no paging.
+### The URLs in each document
 
-### Queryables
+Each document has absolute links. QGIS follows them after it opens the service,
+so they must resolve for the client. The server makes the start of each link in
+this order:
 
-| Name | Where | Role |
-| --- | --- | --- |
-| `?collectionId` | alone in a `VALUES` clause, optional | The collection of the request |
-| `?property` | output | The queryable's name, the same as its variable in the items query |
-| `?type` | output | `string`, `number`, `integer`, `boolean`, `date`, `date-time` or `uri`. `string` when unbound |
-| `?title` | output | Shown to clients |
-| `?value` | output | One value. The values of a property make its `enum` |
+1. `SQLIB_OGC_BASE_URL`, such as `https://maps.example.org`, when it is set.
+2. Else `SQLIB_PUBLIC_ORIGIN`, followed by `APP_PUBLIC_BASE_PATH`.
+3. Else the scheme and host of the request, followed by
+   `APP_PUBLIC_BASE_PATH`.
 
-A property with no `?value` rows gets no `enum`, so a client can filter on any
-value. A queryable of the items query that the queryables query does not list
-is a `string` with no `enum`. When the queryables query declares
-`?collectionId`, a collection advertises only the queryables that the query
-lists for it.
+The server reads the scheme and host of the request from `X-Forwarded-Proto`
+and `X-Forwarded-Host` only when `SQLIB_TRUST_PROXY` trusts the proxy. Behind a
+proxy, set `SQLIB_PUBLIC_ORIGIN`, or set `SQLIB_TRUST_PROXY`
+([configuration](../reference/configuration.md)).
 
-The Rail demo's queries are an example over two collections, Lines and
-Stations: `demo/libraries/rail/queries/ogc-*.rq`.
+## 2. Make the service from the Buildings starter
 
-## 3. Create the service
+The plain starter set, [`docs/examples/ogc/plain`](../examples/ogc/plain),
+runs on any SPARQL backend, Oxigraph included:
 
-In the web app, open OGC and create a service. Set its path and backend, and
-choose a query for each of the five slots. Each slot shows the roles that its
-query's reserved names give, as chips. A role that the route needs and the
-query lacks shows in red.
+| File | What it is |
+| --- | --- |
+| [`buildings.ttl`](../examples/ogc/plain/buildings.ttl) | Five buildings, the fixture |
+| [`collections.rq`](../examples/ogc/plain/collections.rq) | The collections query, and the collection query too |
+| [`buildings.rq`](../examples/ogc/plain/buildings.rq) | The items query, with a `name` queryable |
+| [`building.rq`](../examples/ogc/plain/building.rq) | The item query |
+| [`queryables.rq`](../examples/ogc/plain/queryables.rq) | The queryables query |
 
-Or send:
+The commands below load the buildings into a data graph, and make an
+in-process Oxigraph backend that reads it. They save the four queries, pin one
+version of each in a service at the path `survey`, and read one building back.
+They need `curl` and `jq`. Run them in `docs/examples/ogc/plain`, with `SQLIB`
+set to the API address ([REST walkthrough](rest-api-walkthrough.md#start-a-server-and-set-its-address)):
+
+```bash
+export SQLIB=http://localhost:3005
+post() { curl -sS -f -X POST "$SQLIB$1" -H 'Content-Type: application/json' -d "$2"; }
+
+LIBRARY=$(post /libraries '{"name": "Survey"}' | jq -r .id)
+
+GRAPH=$(post /data-graphs "$(jq -n --arg lib "$LIBRARY" '{name: "Buildings", isPartOf: [$lib]}')" | jq -r .id)
+post "/data-graphs/$GRAPH/versions" \
+  "$(jq -Rs '{contentString: ., contentFormat: "text/turtle"}' buildings.ttl)" > /dev/null
+
+BACKEND=$(post /backends "$(jq -n --arg g "$GRAPH" '{
+  name: "Survey store", backendType: "oxigraphMemory",
+  oxigraphConfig: ({storeType: "ephemeral", mode: "ephemeral", sources: [{dataGraphId: $g}]} | tojson)}')" | jq -r .id)
+
+pin() {
+  local query
+  query=$(post /queries "$(jq -n --arg lib "$LIBRARY" --arg name "$1" '{name: $name, isPartOf: [$lib]}')" | jq -r .id)
+  post "/queries/$query/versions" "$(jq -Rs '{queryVersion: {queryString: .}}' "$2")" | jq -r .queryVersion.id
+}
+COLLECTIONS=$(pin "Buildings collections" collections.rq)
+ITEMS=$(pin "Buildings items" buildings.rq)
+ITEM=$(pin "Building" building.rq)
+QUERYABLES=$(pin "Buildings queryables" queryables.rq)
+
+SERVICE=$(post /ogc-services "$(jq -n --arg lib "$LIBRARY" '{name: "Survey", path: "survey", isPartOf: [$lib]}')" | jq -r .id)
+post "/ogc-services/$SERVICE/versions" "$(jq -n \
+  --arg c "$COLLECTIONS" --arg i "$ITEMS" --arg f "$ITEM" --arg q "$QUERYABLES" --arg b "$BACKEND" \
+  '{collectionsQuery: $c, collectionQuery: $c, itemsQuery: $i, itemQuery: $f, queryablesQuery: $q, backend: $b}')" > /dev/null
+
+curl -sS "$SQLIB/ogc/survey/collections/buildings/items?name=Perth%20Hall" | jq '.features[] | {id, name: .properties.name, self: (.links[] | select(.rel == "self") | .href)}'
+```
+
+The last command prints one feature:
 
 ```json
-POST /ogc-services
-{ "name": "Survey", "description": "Survey data.", "path": "survey", "isPartOf": ["<library id>"] }
-
-POST /ogc-services/{id}/versions
 {
-  "collectionsQuery": "<query version id>",
-  "collectionQuery": "<query version id>",
-  "itemsQuery": "<query version id>",
-  "itemQuery": "<query version id>",
-  "queryablesQuery": "<query version id>",
-  "backend": "<backend id>",
-  "pageSize": 10,
-  "pageSizeMax": 1000
+  "id": "perth-hall",
+  "name": "Perth Hall",
+  "self": "http://localhost:3005/ogc/survey/collections/buildings/items/perth-hall"
 }
 ```
 
-Only an administrator can create, change or delete a service.
+To make the service in the web app instead, open OGC and create a service. Set
+its path and backend, and choose a query for each slot. Each slot shows the
+roles that its query's reserved names give, as chips. A role that the route
+needs and the query lacks shows in red.
 
-A path is one to three segments of lower-case letters, digits and `-`. No
-segment can be `collections`, `conformance`, `api`, `queryables` or `items`.
-Two services cannot have the same path: the second gets `409`. When
-`/ogc/rail` and `/ogc/rail/2026` both exist, a request goes to the longest
-path that it starts with.
+Only an administrator can create, change or delete a service. The reference
+lists [the checks on a save](../reference/ogc-api-features.md#saving-a-service-version).
 
-`pageSize` is 10 and `pageSizeMax` is 1000 when the body leaves them out. The
-largest `pageSizeMax` is 10000.
+## 3. Feature ids and item URLs
 
-The save gets `400`, with each problem, when:
+The items query of the starter uses `?feature`, the building IRI, inside the
+query. It returns only `?featureId`, so `perth-hall` is both the GeoJSON `id`
+and the last segment of the item URL.
 
-- a pinned version is not a SELECT, or is gone;
-- a query breaks a rule of its slot, such as an items query without
-  `?featureId` in its outputs, or `?minx` outside the `bbox` clause;
-- the collection query or the item query does not declare its id in a
-  `VALUES` clause;
-- a slot that the server fills has `whenEmpty` set to `require` or
-  `propagateEmpty`;
-- the backend is gone;
-- a JSON-LD term names a column that is not a feature property.
+A query that also returns `?feature` makes the IRI the GeoJSON `id`. A JSON-LD
+processor reads that `id` as the subject of the feature. The `self` link still
+ends in `?featureId`. Tell clients to follow the `self` link. A client that
+makes `items/{id}` from the IRI gets `404`, and for this reason the OGC CITE
+suite fails its feature check on such a service.
 
-## 4. Read the service
+## 4. Change and serve the service
 
 The server serves a saved version at the next OGC request, with no restart.
 It serves the service's current version. Services have no environments.
+
+Each request runs the pinned versions through `POST /execute`, with the
+`Authorization` header of the caller. The grants and graph policies of the
+caller apply, so a service can show each caller only their own features.
 
 A backend deleted after the save stops the service. Its routes then answer
 `503`, and its `problems` (on `GET /ogc-services/{id}` and on the service
@@ -166,99 +158,7 @@ Some rules can only be checked with data:
 - Two collections with one `?collectionId` get `500` on `/collections`.
 - Two rows with one `?featureId` on one page get `500`.
 
-## The items route
-
-`GET /ogc/{path}/collections/{collectionId}/items` takes these parameters:
-
-| Parameter | Effect |
-| --- | --- |
-| `limit` | The page size. A value above `pageSizeMax` gives `pageSizeMax` |
-| `offset` | The first row. The `next` and `prev` links carry it |
-| `cursor` | `cql2` mode: the cursor. The `next` link carries it |
-| `bbox` | `minx,miny,maxx,maxy` in CRS84 |
-| `datetime` | An instant, or `start/end`. Either end can be `..` |
-| `skipGeometry` | `true` returns each feature with `"geometry": null` |
-| a queryable | One value, parsed by the `type` of the queryable |
-| `filter`, `filter-lang` | `values` mode: see [Filters on several values](#filters-on-several-values). `cql2` mode: any CQL2-JSON, and also `filter-crs` |
-| `f` | `geojson` or `json` |
-
-Any other parameter gets `400`, with the name of the parameter.
-
-A 3D `bbox` (six numbers) filters on its 2D footprint. A `bbox` with
-`minx > maxx` crosses the antimeridian. sqlib sends it as two rows of the bbox
-`VALUES` clause, the east part and the west part. A feature that both parts
-match is returned once. The `LIMIT` of the query counts such a feature twice,
-so that page can have one feature fewer.
-
-The server reads the collection row beside the features, so an unknown
-`collectionId` gets `404`.
-
-Each call runs the pinned versions through `POST /execute`, with the
-`Authorization` header of the caller. The grants, graph policies and caller
-slots (`?authUser`, `?authGroup`) of the caller all apply. A service can
-therefore show each caller only their own collections and features.
-
-## Filters on several values
-
-A queryable's `VALUES` clause takes several rows: a feature matches any of
-them. Two queryables must both match. A client sends several values as a
-CQL2-JSON `filter`, an `and` of `=` and `in` comparisons:
-
-```json
-{ "op": "and", "args": [
-  { "op": "in", "args": [{ "property": "zone" }, [1, 3]] },
-  { "op": "=", "args": [{ "property": "stepFree" }, false] }
-] }
-```
-
-Any other operator gets `400`. A queryable sent both as a parameter and in
-the filter keeps the values that both allow. When none remain, the page is
-empty and no query runs.
-
-## The queryables route
-
-The queryables route answers JSON Schema, with `enum` for a queryable whose
-`?value` rows give a discrete set. A `uri` queryable is
-`{ "type": "string", "format": "uri" }` (OGC 19-079r2, Recommendation 1 C).
-
-The server reads the queryables query once for each service version and
-collection, as the first caller who needs it, and keeps the result until the
-next write to the store. A failed read is not kept.
-
-## Showing the SPARQL
-
-Set `SQLIB_OGC_SPARQL=true` to give each collection a `sparql` route. It takes
-the parameters of `items` and answers with the SPARQL text that `items` runs
-for them, as `application/sparql-query`. The collection links to it with
-`rel=describedby`. The demo map page shows this text in its Query tab.
-
-`/ogc/{path}/collections/{collectionId}/sparql/template` answers with the
-items query as stored, with its parameters unfilled. It is read as the
-caller, so a caller who may not read the query gets `403`.
-
-Anyone who can read the collection can then read the SPARQL that `items`
-runs. The setting is off by default for this reason.
-
-## The cql2 mode
-
-An items query that declares `VALUES ?filter { UNDEF }` is in `cql2` mode.
-The server sends the request's `filter`, its `bbox` and its queryable
-parameters to the query as one CQL2-JSON document in `?filter`:
-
-- `bbox` becomes `s_intersects` on the property `geometry`;
-- each queryable parameter becomes an `=` clause;
-- the clauses are joined with `and`.
-
-The query passes `?filter` to a search index, such as the Kurrawong Lucene
-index on Jena (`luc:query`). `?cursor` takes the `cursor` parameter, and
-`?nextCursor` gives the `next` link.
-
-The server does not map a queryable name to an index field. The index gets
-the property names that the client sent. The Jena starter set
-(`docs/examples/ogc/jena`) has not been run against Fuseki since services
-changed to five queries.
-
-## Adding the service to QGIS
+## 5. Add the service to QGIS
 
 1. Open **Layer › Add Layer › Add WFS / OGC API Features Layer**.
 2. Select **New**, and set the URL to `https://<host>/ogc/<path>`.
@@ -271,67 +171,18 @@ changed to five queries.
 Map libraries call the routes from another origin. Add the origin of the map
 to the CORS configuration of the server.
 
-`demo/ogc-map` is a map page for any OGC API Features service, built on
-MapLibre and `@camptocamp/ogc-client`. Open it with `?url=<landing page>`. The
-browser-only Rail demo serves it at `map/`, and the service screen links to it
-with **Open map**.
+`demo/ogc-map` is a static map page. It is a client, and it reads any OGC API
+Features service, built on MapLibre and `@camptocamp/ogc-client`. Open it with
+`?url=<landing page>`. The browser-only Rail demo serves it at `map/`, and the
+service screen links to it with **Open map**. The service itself is the
+`/ogc/{path}` routes of the API.
 
-## Conformance tests
+## What has been tested
 
-CI runs the OGC CITE suite for Part 1 (`ets-ogcapi-features10`) against the
-plain starter set. See `scripts/ci/ogc-cite.sh`. There is no CITE suite for
-Part 3 yet. The `cql2` mode is therefore tested only against a stand-in index
-(`packages/api/test/server/ogcRoutes.cql2.test.ts`).
-
-## JSON-LD
-
-A service version can carry JSON-LD terms for the feature properties, in
-`jsonLdContext`. Each term names the IRI of the predicate a property came
-from, and how its value is read:
-
-```json
-"jsonLdContext": {
-  "name":   { "@id": "https://example.org/ns#name" },
-  "height": { "@id": "https://example.org/ns#height", "@type": "http://www.w3.org/2001/XMLSchema#integer" },
-  "owner":  { "@id": "https://example.org/ns#owner", "@type": "@id" }
-}
-```
-
-| Key | Meaning |
+| Claim | Evidence |
 | --- | --- |
-| `@id` | The predicate IRI. Required |
-| `@type` | `@id` for a property whose values are IRIs, or a datatype IRI |
-| `@language` | A language tag for a string property |
-
-A key must be a feature property of the items or item query. No other
-JSON-LD keyword is allowed.
-
-With terms, each collection document links `/ogc/{path}/context.jsonld` with
-`rel=http://www.w3.org/ns/json-ld#context`, and each `items` and item
-response sends:
-
-```
-Link: <…/context.jsonld>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"
-```
-
-A JSON-LD 1.1 processor that fetches the GeoJSON follows the header (JSON-LD
-1.1, section 6.1) and reads the page as RDF. A GeoJSON client reads the same
-body and ignores the header. The context is GeoJSON-LD's
-(https://geojson.org/geojson-ld/), with these additions:
-
-- `id` is `@id`. Return `?feature` from the items and item queries, so that
-  each feature's `id` is its IRI;
-- `properties` is `@nest`, so each property is a property of the feature;
-- `geometry` is a JSON literal (`rdf:JSON`);
-- `links`, `timeStamp`, `numberMatched` and `numberReturned` are left out.
-
-A property typed `xsd:decimal` or `xsd:float` is written as its lexical form,
-as a string, so that the processor reads the value exactly.
-
-Limits:
-
-- A term applies to every value of its property. A property whose values are
-  IRIs on some features and literals on others is read with the term's type.
-- A term has one `@language`.
-- A value built with `GROUP_CONCAT` is one string.
-- I have not tested the context with a JSON-LD processor.
+| Part 1 (Core, GeoJSON, OpenAPI 3.0) | CI runs the OGC CITE suite `ets-ogcapi-features10` against the plain starter set: the `ogc-cite` job in `.github/workflows/ci.yml`, and `scripts/ci/ogc-cite.sh` |
+| Part 3 and CQL2-JSON (`cql2` mode) | Route tests against a stand-in index: `packages/api/test/server/ogcRoutes.cql2.test.ts`. There is no CITE suite for Part 3 yet |
+| The Jena starter set | Not run against Fuseki since services changed to five queries ([`docs/examples/ogc/jena`](../examples/ogc/jena)) |
+| JSON-LD | `packages/api/test/integration/ogc-features.test.ts` checks the `Link` header, the media type and the structure of the context. No test expands a response with a JSON-LD processor, so the RDF it gives is not verified |
+| QGIS | The steps above. No test runs QGIS |

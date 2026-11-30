@@ -249,9 +249,9 @@ the detail: why versions never expire, what `CACHE_PRELOAD` and
 
 ## The API surface
 
-`packages/api/src/routes/` holds twenty-five files:
+`packages/api/src/routes/` holds one route plugin for each area, and two
+shared files:
 
-- Twenty-three route plugins.
 - `route-helpers.ts`: shared handler code and the single error response.
 - `versionedEntity.ts`: the router that makes the ten CRUD routes that each
   versioned entity has. These are list, create, get, update and delete, and the

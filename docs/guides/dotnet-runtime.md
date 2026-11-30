@@ -1,28 +1,44 @@
 # Running a bundle from .NET
 
 `SparqlQueryLib.Runtime` is a .NET library that runs the parameterised queries
-of an exported bundle with no sqlib server. It is a port of the part of
-`@sparql-query-lib/runtime` that turns a bundle, a query name and a payload into
-query text. It also has a thin HTTP client that sends the text to a SPARQL
-endpoint. The source is in [`dotnet/`](../../dotnet). The design is in issue
-#252.
+of an exported bundle with no sqlib server. It turns a bundle, a query name and
+a payload into query text. It also has a thin HTTP client that sends the text
+to a SPARQL endpoint. The source is in [`dotnet/`](../../dotnet).
 
-The contract is `QueryHandle.text(payload)` in
+## Run the QuickStart
+
+The console example in
+[`dotnet/examples/QuickStart`](../../dotnet/examples/QuickStart/Program.cs)
+loads a sample bundle of four queries, and prints the text of each call. It
+needs the .NET SDK:
+
+```sh
+git clone https://github.com/recalcitrantsupplant/sqlib.git
+cd sqlib/dotnet/examples/QuickStart
+dotnet run
+```
+
+The output starts with `Bundle format version 2, 4 queries.`
+[`dotnet/GETTING-STARTED.md`](../../dotnet/GETTING-STARTED.md) goes on step by
+step: send a query to a test endpoint, use your own bundle, add the package to
+an application, give values to inputs and handle errors.
+
+The package README, [`dotnet/README.md`](../../dotnet/README.md), shows the
+install, the API and the error types. The rest of this guide gives the workflow,
+the value pattern subset and the differences from the TypeScript runtime. For
+package maintainers, it then gives the conformance cases, the tests and the
+release.
+
+## The contract with the TypeScript runtime
+
+The library is a port of the part of `@sparql-query-lib/runtime` that makes
+query text. The design is in issue #252. The contract is
+`QueryHandle.text(payload)` in
 [`packages/runtime/src/library.ts`](../../packages/runtime/src/library.ts). For
 each bundle and payload, the .NET library returns the same text, or refuses
 with the same error type and the same message. A wrong slot span gives a valid
 query with wrong results and no error, so both runtimes are checked against one
 set of golden cases. See [Conformance](#conformance).
-
-For a developer who uses the library,
-[`dotnet/GETTING-STARTED.md`](../../dotnet/GETTING-STARTED.md) goes step by
-step from installing .NET to a query against an endpoint. It is built on the
-console example in [`dotnet/examples/QuickStart`](../../dotnet/examples/QuickStart/Program.cs).
-
-The package README, [`dotnet/README.md`](../../dotnet/README.md), shows the
-install, the API and the error types. This guide gives the workflow, the value
-pattern subset, the differences from the TypeScript runtime, the tests and the
-release.
 
 ## Workflow
 
