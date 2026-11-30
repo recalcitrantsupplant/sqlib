@@ -529,7 +529,7 @@ _:result0
     path: earl-report.ttl
 ```
 
-## Seeding the W3C SHACL 1.2 Rules suite locally
+## Seeding the W3C SPARQL-RL suite locally
 
 A snapshot of the suite, at a pinned commit, is in `packages/srl/test/w3c`.
 Seeding makes each manifest entry into ordinary library entities: a DataGraph, a

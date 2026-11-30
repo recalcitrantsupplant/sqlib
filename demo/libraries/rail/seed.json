@@ -24,7 +24,7 @@
     {
       "id": "urn:sqlib:tag:rail-rules",
       "name": "rules",
-      "description": "SHACL 1.2 inference rules, written in SRL.",
+      "description": "SPARQL-RL rules, written in SRL.",
       "color": "#059669"
     },
     {

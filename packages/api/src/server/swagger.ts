@@ -26,7 +26,7 @@ export async function registerSwaggerDocs(
   }
 
   if (featureFlags.rulesSuite) {
-    swaggerTags.push({ name: 'Rule', description: 'Routes for managing SHACL rules' });
+    swaggerTags.push({ name: 'Rule', description: 'Routes for managing SPARQL-RL rules' });
     swaggerTags.push({ name: 'DataBlock', description: 'Routes for managing data blocks' });
     swaggerTags.push({ name: 'RuleSet', description: 'Routes for managing rule sets' });
   }
