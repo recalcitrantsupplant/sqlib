@@ -244,3 +244,86 @@ describe('rename', () => {
     expect(args.name.value).toBe('Local name');
   });
 });
+
+/*
+ * The panel's "N unsaved edits" follows the values on screen: an edit back to
+ * earlier values counts as that edit (`lib/editTrail.ts`).
+ */
+describe('the edit count', () => {
+  const SET = 'urn:sqlib:argument-set:counted';
+
+  function binding(rows: string[]) {
+    return {
+      tupleSignature: 'city',
+      variables: ['city'],
+      rows: rows.map((value) => ({ values: [{ type: 'literal', value }] })),
+    } as unknown as import('@/types/argument-sets').ArgumentTupleBinding;
+  }
+
+  async function openSaved() {
+    const { useCallableDrafts } = await import('@/composables/useCallableDrafts');
+    localStorage.clear();
+    useCallableDrafts().clear();
+    const saved = { ...set(SET, 'Cities', QUERY), currentVersion: undefined };
+    api.pageArgumentSets.mockResolvedValue({ items: [saved], total: 1 });
+    api.pageLibraryArgumentSets.mockResolvedValue({ items: [saved], total: 1 });
+    api.listArgumentSetVersions.mockResolvedValue([
+      { id: `${SET}:v1`, isPartOf: SET, version: 1, tupleBindings: [], scalarBindings: [] },
+    ]);
+    api.getArgumentSet.mockImplementation(async () => ({ data: saved }));
+    const args = useArgumentSets(ref(QUERY), 'query', () => LIBRARY);
+    await args.loadArgumentSets();
+    await args.selectSet(SET);
+    await Promise.resolve();
+    return args;
+  }
+
+  function edit(args: Awaited<ReturnType<typeof openSaved>>, rows: string[]) {
+    args.tupleBindings.value = [binding(rows)];
+    args.persistLocal();
+  }
+
+  it('counts the first edit on a clean set as 1', async () => {
+    const args = await openSaved();
+    expect(args.editCount.value).toBe(0);
+    edit(args, ['Perth']);
+    expect(args.hasDraft.value).toBe(true);
+    expect(args.editCount.value).toBe(1);
+  });
+
+  it('counts an edit back to earlier values as that edit', async () => {
+    const args = await openSaved();
+    edit(args, ['Perth']);
+    edit(args, ['Perth', 'Hobart']);
+    edit(args, ['Perth', 'Hobart', 'Darwin']);
+    expect(args.editCount.value).toBe(3);
+
+    edit(args, ['Perth']);
+    expect(args.editCount.value).toBe(1);
+    edit(args, ['Perth', 'Broome']);
+    expect(args.editCount.value).toBe(2);
+  });
+
+  it('keeps the count through a rename, which is not an edit', async () => {
+    const args = await openSaved();
+    api.updateArgumentSet.mockImplementation(async () => ({ data: { ...set(SET, 'Towns', QUERY) } }));
+    edit(args, ['Perth']);
+    edit(args, ['Perth', 'Hobart']);
+    await args.rename('Towns');
+    expect(args.editCount.value).toBe(2);
+    edit(args, ['Perth']);
+    expect(args.editCount.value).toBe(1);
+  });
+
+  it('starts again at 1 after Discard', async () => {
+    const args = await openSaved();
+    edit(args, ['Perth']);
+    edit(args, ['Perth', 'Hobart']);
+    await args.discard();
+    await Promise.resolve();
+    expect(args.hasDraft.value).toBe(false);
+    expect(args.editCount.value).toBe(0);
+    edit(args, ['Perth', 'Hobart']);
+    expect(args.editCount.value).toBe(1);
+  });
+});

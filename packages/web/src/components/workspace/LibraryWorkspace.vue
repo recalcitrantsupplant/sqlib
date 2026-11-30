@@ -300,6 +300,7 @@ import TestRunResults from '../tests/TestRunResults.vue';
 import { useTestRunSummary } from '../../composables/useTestRunSummary';
 import { toast } from 'vue-sonner';
 import { downloadTextFile } from '../../lib/downloadFile';
+import { bodyFingerprint, nextEditTrail } from '../../lib/editTrail';
 import type { TestReportFormat } from '../../lib/testReportFormats';
 import { WORK_AREAS, kindForDraftSection, workAreaPane } from './workAreas';
 import AddLibraryDialog from '../AddLibraryDialog.vue';
@@ -1575,7 +1576,7 @@ async function draftFromShare(recordId: string, body: string): Promise<boolean> 
     offsetParameters: [],
     outputs: [],
     basedOn: recordId,
-    edits: (existing?.edits ?? 0) + 1,
+    ...nextEditTrail(existing, bodyFingerprint(body)),
   });
   return true;
 }

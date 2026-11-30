@@ -43,6 +43,7 @@ import {
 } from './useArgumentSetDrafts'
 import { useTupleSetsStore } from './useTupleSetsStore'
 import { bareVariable, pruneUndef } from '../lib/argumentSignature'
+import { bodyFingerprint, nextEditTrail } from '../lib/editTrail'
 import { pinBindings, referenceKey, referencesOf } from '../lib/tupleSetReferences'
 import { readTupleDocument } from '../types/tuple-sets'
 
@@ -501,6 +502,9 @@ export function useArgumentSets(
     if (selection.value.kind !== 'set') return
     const setId = selection.value.id
     const existing = local.draftFor(setId)
+    const bindings = { tupleBindings: clone(tupleBindings.value), scalarBindings: clone(scalarBindings.value) }
+    // An edit back to an earlier edit's values counts as that edit, not a new one.
+    const step = nextEditTrail(existing, bodyFingerprint(bindings))
     local.save({
       id: existing?.id ?? `${setId}::draft`,
       kind: 'draft',
@@ -510,9 +514,10 @@ export function useArgumentSets(
       description: description.value || null,
       basedOn: setId,
       basedOnVersion: selectedVersion.value?.version ?? null,
-      tupleBindings: clone(tupleBindings.value),
-      scalarBindings: clone(scalarBindings.value),
-      edits: existing?.edits,
+      tupleBindings: bindings.tupleBindings,
+      scalarBindings: bindings.scalarBindings,
+      edits: step.edits,
+      trail: step.trail,
     })
     // Editing is running what you edited; nothing else would be honest.
     runTarget.value = DRAFT_TARGET

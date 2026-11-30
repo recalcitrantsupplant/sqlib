@@ -43,6 +43,8 @@
  * is the property the API guarantees and the matrix relies on.
  */
 
+import { bodyFingerprint, nextEditTrail } from './editTrail';
+
 export type Persistence = 'scratch' | 'saved';
 export type Inflight = 'idle' | 'loading' | 'saving';
 
@@ -51,8 +53,13 @@ export type BodySource = 'hydrated' | 'draft' | 'typed';
 
 export interface EntityDraft {
   body: string;
-  /** Autosaves since the draft began — what the `Draft · 3 edits` pill counts. */
+  /**
+   * Autosaves since the draft began, less the ones an edit back to an earlier
+   * body undid (`lib/editTrail.ts`). It is what the `Draft · 3 edits` pill counts.
+   */
   edits: number;
+  /** Fingerprints of the bodies of the latest edits, oldest first. */
+  trail?: string[];
 }
 
 export interface EntityLifecycleState {
@@ -387,13 +394,13 @@ export function applyCommand(state: EntityLifecycleState, command: LifecycleComm
         };
       }
 
-      const edits = (state.draft?.edits ?? 0) + 1;
+      const { edits, trail } = nextEditTrail(state.draft, bodyFingerprint(command.body));
       return {
         state: {
           ...state,
           body: command.body,
           bodySource: 'typed',
-          draft: { body: command.body, edits },
+          draft: { body: command.body, edits, trail },
         },
         effects: [{ type: 'save-draft', body: command.body, edits }],
         diagnostics: [],

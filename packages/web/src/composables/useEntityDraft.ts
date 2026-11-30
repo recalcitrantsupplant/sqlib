@@ -5,7 +5,8 @@
  * tests, benchmarks, ETL pipelines, argument sets — keeps unsaved edits the
  * same way, because they are the same lifecycle (`lib/entityLifecycle.ts`):
  * typing autosaves a draft layered on the saved entity, typing back to what is
- * saved removes it, Discard restores the saved body, and reading a record into
+ * saved removes it, typing back to an earlier edit counts as that edit
+ * (`lib/editTrail.ts`), Discard restores the saved body, and reading a record into
  * the editor is never itself an edit. Eight copies of that code had drifted —
  * different guards, different envelopes, a different idea of what "saved"
  * meant — so it lives here once and each work area supplies only what is
@@ -22,6 +23,7 @@ import {
   type DraftSection,
 } from './useCallableDrafts';
 import type { ResultKind } from '../lib/callables';
+import { bodyFingerprint, nextEditTrail } from '../lib/editTrail';
 
 /** How long typing has to pause before an edit is written down. */
 export const DRAFT_DEBOUNCE_MS = 500;
@@ -69,6 +71,12 @@ export interface EntityDraftOptions<B> {
     CallableDraftInput,
     'queryString' | 'resultKind' | 'inputTuples' | 'limitParameters' | 'offsetParameters' | 'outputs'
   >>;
+  /**
+   * What makes two edits the same state for the edit count, for a work area
+   * whose body carries more than its own test of "changed" reads (a canvas
+   * body with unrounded node positions, say). The body's JSON by default.
+   */
+  fingerprint?: () => string;
   /** The resultKind a non-query section's envelope carries. */
   resultKind?: ResultKind;
   debounceMs?: number;
@@ -126,6 +134,9 @@ export function useEntityDraft<B>(options: EntityDraftOptions<B>) {
     if (!id || !options.enabled()) return;
     const existing = draftsStore.draftFor(id);
     const envelope = options.envelope?.() ?? {};
+    const body = options.editorBody();
+    // An edit back to an earlier edit's body counts as that edit, not a new one.
+    const step = nextEditTrail(existing, bodyFingerprint(options.fingerprint ? options.fingerprint() : body));
     draftsStore.save({
       id: existing?.id ?? `urn:ui-temp:draft-of-${id}`,
       libraryId: options.libraryId() || UNASSIGNED_LIBRARY_ID,
@@ -134,7 +145,7 @@ export function useEntityDraft<B>(options: EntityDraftOptions<B>) {
       section: options.section,
       name: options.name(),
       description: options.description?.() || null,
-      body: options.editorBody(),
+      body,
       queryString: envelope.queryString ?? null,
       resultKind: envelope.resultKind ?? options.resultKind ?? 'BINDINGS',
       inputTuples: envelope.inputTuples ?? [],
@@ -142,7 +153,8 @@ export function useEntityDraft<B>(options: EntityDraftOptions<B>) {
       offsetParameters: envelope.offsetParameters ?? [],
       outputs: envelope.outputs ?? [],
       basedOn: id,
-      edits: (existing?.edits ?? 0) + 1,
+      edits: step.edits,
+      trail: step.trail,
     });
     locallySavedAt.value = new Date().toISOString();
   }
