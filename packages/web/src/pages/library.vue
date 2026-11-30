@@ -69,7 +69,7 @@
 
       <div v-else class="body">
         <section v-if="tab === 'overview'" class="overview" data-testid="library-overview">
-          <p v-if="library?.description" class="description">{{ library.description }}</p>
+          <div v-if="descriptionHtml" class="description" v-html="descriptionHtml"></div>
           <LoadingRows v-if="isPending(envs.status.value)" :rows="4" />
           <dl v-else class="facts">
             <dt>Queries</dt><dd>{{ countOf('Query') }}</dd>
@@ -184,6 +184,7 @@ import { useDeploymentMode } from '@/composables/useDeploymentMode';
 import { useLibraryEnvironments } from '@/composables/useLibraryEnvironments';
 import { useLibraryGrants } from '@/composables/useLibraryGrants';
 import { COMPARE_ALL, environmentView, type PointerMove, type PromotableKind } from '@/lib/environmentBoard';
+import { libraryDescriptionHtml } from '@/lib/libraryDescription';
 import { isScreenSection, SCREEN_SECTION_PATHS, type RailSection } from '@/lib/railSections';
 
 type LibraryTab = 'overview' | 'environments' | 'activity' | 'access';
@@ -197,6 +198,7 @@ const { activeLibraryId, activeLibrary, librariesStatus, setActiveLibrary } = us
 
 const libraryId = computed(() => activeLibraryId.value);
 const library = computed(() => activeLibrary.value);
+const descriptionHtml = computed(() => libraryDescriptionHtml(library.value?.description));
 
 const envs = useLibraryEnvironments(() => libraryId.value);
 const grants = useLibraryGrants(() => libraryId.value, () => envs.environments.value);
@@ -492,9 +494,21 @@ function handleRailSelect(section: RailSection) {
 }
 
 .description {
-  margin: 0;
   color: var(--ink-secondary);
   font-size: var(--text-body-lg);
+}
+
+.description :deep(p) {
+  margin: 0 0 var(--space-3);
+}
+
+.description :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.description :deep(code) {
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
 }
 
 .facts {

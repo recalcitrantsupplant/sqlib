@@ -101,7 +101,7 @@
                 <Check v-if="library.id === activeLibraryId" :size="12" class="library-active" />
               </span>
               <span v-if="library.description" class="library-description">
-                {{ library.description }}
+                {{ libraryDescriptionSummary(library.description) }}
               </span>
             </button>
             <div class="library-actions">
@@ -227,6 +227,7 @@ import { Check, Library, Pencil, Plus, Search, Settings2, Trash2 } from '@lucide
 import { useRouter } from '#imports';
 import { toast } from 'vue-sonner';
 import { EPHEMERAL_BACKEND_ID } from '@sparql-query-lib/types';
+import { libraryDescriptionSummary } from '../lib/libraryDescription';
 import SectionLabel from './shared/SectionLabel.vue';
 import SearchSelect from './shared/SearchSelect.vue';
 import StatusBadge from './shared/StatusBadge.vue';
