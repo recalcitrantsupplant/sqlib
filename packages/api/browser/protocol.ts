@@ -11,8 +11,13 @@ export interface WorkerInit {
   duckdbBaseUrl?: string;
   /** Keep the library in OPFS. Default true. */
   persist?: boolean;
-  /** Delete the stored library first, so it is seeded again. */
+  /** Delete the stored databases first, so they start again from the library file. */
   reset?: boolean;
+  /**
+   * The URL the page sends API calls to. OGC API Features links are built on
+   * it (`SQLIB_OGC_BASE_URL`), so a client can follow them back to this Worker.
+   */
+  apiBaseUrl?: string;
 }
 
 export interface WorkerRequest {

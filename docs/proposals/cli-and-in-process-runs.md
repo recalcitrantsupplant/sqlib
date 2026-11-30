@@ -286,7 +286,7 @@ What changed from the plan:
 
 Acceptance:
 
-- The W3C SHACL 1.2 Rules suite harness scores 203 of 203, every category in
+- The W3C SPARQL-RL suite harness scores 203 of 203, every category in
   full, with no regression against its ratchet and no newly conforming entry:
   the same verdicts as before.
 - `packages/api/test/lib/srlParity.test.ts` runs one rule set, recursive and

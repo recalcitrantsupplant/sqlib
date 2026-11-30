@@ -331,6 +331,7 @@
               <span class="chip-keyword">{{ param.keyword }}</span>{{ param.name }}
             </span>
           </template>
+          <span v-else-if="signaturePending" class="signature-pending" aria-busy="true" />
           <span v-else class="signature-none">none</span>
         </div>
         <div class="signature-row" data-testid="signature-outputs">
@@ -341,6 +342,7 @@
           <template v-else-if="detectedOutputs.length > 0">
             <span v-for="output in detectedOutputs" :key="output" class="chip-mono">{{ output }}</span>
           </template>
+          <span v-else-if="signaturePending" class="signature-pending" aria-busy="true" />
           <span v-else class="signature-none">none</span>
         </div>
       </section>
@@ -448,6 +450,8 @@ const props = withDefaults(defineProps<{
   draftSelected: boolean;
   detectedInputs?: DetectInputsResponse | null;
   detectedOutputs?: string[];
+  /** The text has not been analysed yet: inputs and outputs are unknown, not none. */
+  signaturePending?: boolean;
   /** The detected query type IRI; decides what the Outputs row lists. */
   queryType?: string | null;
   /**
@@ -1255,6 +1259,15 @@ const outputKind = computed<'variables' | 'boolean' | 'graph' | 'none'>(() => {
   flex-shrink: 0;
   color: var(--ink-muted);
   font-size: var(--text-body);
+}
+
+.signature-pending {
+  display: inline-block;
+  width: 6ch;
+  height: 0.8em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  opacity: 0.6;
 }
 
 .signature-none {

@@ -43,6 +43,7 @@ type HolderType =
   | 'QueryGroupVersion'
   | 'TestVersion'
   | 'EtlJobVersion'
+  | 'OgcServiceVersion'
   | 'Environment';
 
 type Entity = Record<string, unknown> & { $id: string; '@type'?: string };
@@ -53,6 +54,7 @@ const HOLDER_LABELS: Record<HolderType, [singular: string, plural: string]> = {
   QueryGroupVersion: ['query group', 'query groups'],
   TestVersion: ['test', 'tests'],
   EtlJobVersion: ['ETL job', 'ETL jobs'],
+  OgcServiceVersion: ['OGC service', 'OGC services'],
   Environment: ['environment', 'environments'],
 };
 
@@ -120,6 +122,13 @@ function* holdings(): Generator<{ heldBy: Entity; heldByType: HolderType; pinned
     const target = get(reference);
     const pinned = target?.['@type'] === 'Query' ? target.currentVersion : reference;
     for (const id of idsOf(pinned)) yield { heldBy: version, heldByType: 'EtlJobVersion', pinned: id };
+  }
+
+  // An OGC service version holds each query version it runs.
+  for (const version of list('OgcServiceVersion')) {
+    for (const field of ['collectionsQuery', 'collectionQuery', 'itemsQuery', 'itemQuery', 'queryablesQuery']) {
+      for (const pinned of idsOf(version[field])) yield { heldBy: version, heldByType: 'OgcServiceVersion', pinned };
+    }
   }
 
   // An environment pointing at a version holds it the same way: deleting the

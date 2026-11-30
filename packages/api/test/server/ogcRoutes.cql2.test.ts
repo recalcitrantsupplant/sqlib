@@ -1,68 +1,62 @@
 /**
  * The `cql2` mode of the OGC routes, over a stand-in `/execute` that records
- * each body and answers as a Kurrawong `luc:query` would. The real index runs
- * on Fuseki only, so what is checked here is the call sqlib builds: the
- * filter it sends, the paging, and how the answer becomes features.
+ * each body and answers as a search index would. What is checked here is the
+ * call sqlib builds: the filter it sends, the paging, and how the answer
+ * becomes features.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { ogcParamKinds, type OgcCollectionSpec, type OgcObject } from '@sparql-query-lib/tools';
+import { ogcQueryRoles, type OgcQueryShape, type OgcQuerySlot } from '@sparql-query-lib/tools';
 import { registerOgcRoutes } from '../../src/server/ogcRoutes.js';
-import type { PublishedCatalogue } from '../../src/lib/publishedTools.js';
+import type { OgcServiceMap, OgcServiceSpec, OgcSlotSpec } from '../../src/lib/ogcServices.js';
 
-const FIELD = 'urn:jena:lucene:field#';
-const IDX = 'urn:jena:lucene:index#';
 const WKT = 'http://www.opengis.net/ont/geosparql#wktLiteral';
 
-const ogc: OgcObject = {
-  collectionId: 'buildings',
-  title: 'Buildings',
-  mode: 'cql2',
-  feature: { var: 'feature', base: 'https://example.org/building/' },
-  geometry: 'geom',
-  params: { filter: 'cql', limit: 'limit', offset: 'offset', cursor: 'after', skipGeometry: 'skip' },
-  outputs: { numberMatched: 'numberMatched', nextCursor: 'cursor' },
-  cql: { configQuery: 'urn:q:config', datetimeField: `${FIELD}observed` },
-  queryables: { name: { title: 'Name' }, height: { title: 'Height (m)' } },
-  pageSize: { default: 2, max: 100 },
+const SHAPES: Record<OgcQuerySlot, OgcQueryShape> = {
+  collections: { isSelect: true, inputs: { tables: [['collectionId']], limits: [], offsets: [] }, outputs: ['collectionId', 'title'] },
+  collection: { isSelect: true, inputs: { tables: [['collectionId']], limits: [], offsets: [] }, outputs: ['collectionId', 'title'] },
+  items: {
+    isSelect: true,
+    inputs: { tables: [['collectionId'], ['filter'], ['cursor'], ['name']], limits: ['1'], offsets: [] },
+    outputs: ['featureId', 'geometry', 'name', 'numberMatched', 'nextCursor'],
+  },
+  item: {
+    isSelect: true,
+    inputs: { tables: [['collectionId'], ['featureId']], limits: [], offsets: [] },
+    outputs: ['featureId', 'geometry', 'name'],
+  },
+  queryables: { isSelect: true, inputs: { tables: [], limits: [], offsets: [] }, outputs: ['property', 'type', 'title'] },
 };
 
-const spec: OgcCollectionSpec = {
-  slug: 'survey',
-  libraryId: 'urn:lib',
-  libraryName: 'Survey',
-  ogc,
-  configTargetId: 'urn:q:config:v1',
-  tool: {
-    slug: 'survey',
-    libraryId: 'urn:lib',
-    name: 'ogc-buildings',
-    description: 'Buildings',
-    targetId: 'urn:q:buildings:v1',
-    targetKind: 'query',
-    readOnly: true,
-    params: ogcParamKinds(ogc),
-    inputs: { tables: [['feature'], ['cql', 'limit', 'offset', 'after'], ['skip']], limits: [], offsets: [] },
-    defaultBackendId: 'urn:backend',
-  },
+function slot(name: OgcQuerySlot): OgcSlotSpec {
+  const { roles, problems } = ogcQueryRoles(name, SHAPES[name]);
+  expect(problems).toEqual([]);
+  return { slot: name, queryId: `urn:q:${name}`, queryName: name, libraryId: 'urn:lib', versionId: `urn:q:${name}:v1`, version: 1, inputs: SHAPES[name].inputs, roles };
+}
+
+const service: OgcServiceSpec = {
+  serviceId: 'urn:service',
+  path: 'survey',
+  title: 'Survey',
+  versionId: 'urn:service:v1',
+  version: 1,
+  backendId: 'urn:backend',
+  pageSize: 2,
+  pageSizeMax: 100,
+  context: null,
+  slots: { collections: slot('collections'), collection: slot('collection'), items: slot('items'), item: slot('item'), queryables: slot('queryables') },
 };
+const services: OgcServiceMap = { byPath: new Map([['survey', service]]), problems: new Map(), broken: new Map() };
 
 const literal = (value: string, datatype?: string) => ({ type: 'literal', value, ...(datatype ? { datatype } : {}) });
-const configRows = [
-  ['name', 'KeywordField'],
-  ['height', 'DoubleField'],
-  ['observed', 'TemporalField'],
-  ['location', 'LatLonField'],
-  ['secret', 'KeywordField'],
-].map(([name, type]) => ({ field: { type: 'uri', value: `${FIELD}${name}` }, type: { type: 'uri', value: `${IDX}${type}` } }));
 
 function featureRow(id: string, cursor: string) {
   return {
-    feature: { type: 'uri', value: `https://example.org/building/${id}` },
-    geom: literal('POINT(115 -31)', WKT),
+    featureId: literal(id),
+    geometry: literal('POINT(115 -31)', WKT),
     name: literal(`Building ${id}`),
     numberMatched: literal('7', 'http://www.w3.org/2001/XMLSchema#long'),
-    cursor: literal(cursor),
+    nextCursor: literal(cursor),
   };
 }
 
@@ -76,17 +70,19 @@ describe('OGC routes in cql2 mode', () => {
     app.post('/execute', async (request, reply) => {
       const body = request.body as Record<string, unknown>;
       calls.push({ body, authorization: request.headers.authorization });
-      if (body.targetId === spec.configTargetId) {
-        return reply.send({ head: { vars: ['field', 'type'] }, results: { bindings: configRows } });
+      if (body.targetId === service.slots.collection.versionId) {
+        return reply.send({ head: { vars: ['collectionId', 'title'] }, results: { bindings: [{ collectionId: literal('buildings'), title: literal('Buildings') }] } });
+      }
+      if (body.targetId === service.slots.queryables!.versionId) {
+        return reply.send({ head: { vars: ['property', 'type', 'title'] }, results: { bindings: [{ property: literal('name'), type: literal('string'), title: literal('Name') }] } });
       }
       if (answer) return reply.code(answer.status).send(answer.body);
       return reply.send({
-        head: { vars: ['feature', 'geom', 'name', 'height', 'numberMatched', 'cursor'] },
+        head: { vars: ['featureId', 'geometry', 'name', 'numberMatched', 'nextCursor'] },
         results: { bindings: [featureRow('a1', 'c1'), featureRow('b2', 'c2'), featureRow('c3', 'c3')] },
       });
     });
-    const catalogue: PublishedCatalogue = { specs: [], collections: [spec], libraries: new Map(), problems: [] };
-    await registerOgcRoutes(app, { catalogue, basePath: '', publicBasePath: '' });
+    await registerOgcRoutes(app, { basePath: '', publicBasePath: '', services: () => services });
     await app.ready();
   });
 
@@ -97,13 +93,14 @@ describe('OGC routes in cql2 mode', () => {
     const response = await app.inject({ method: 'GET', url, headers: { authorization: 'Bearer t' } });
     return { status: response.statusCode, body: response.json() };
   };
-  /** The arguments of the last items call, by variable. */
-  const lastArguments = () => {
-    const body = calls.filter(call => call.body.targetId === spec.tool.targetId).at(-1)!.body;
+  /** The arguments of the last call of one slot, by variable. */
+  const lastArguments = (name: OgcQuerySlot = 'items') => {
+    const call = calls.filter(entry => entry.body.targetId === service.slots[name]!.versionId).at(-1)!;
     const values: Record<string, string> = {};
-    for (const table of (body.arguments ?? []) as Array<{ results: { bindings: Array<Record<string, { value: string }>> } }>) {
+    for (const table of (call.body.arguments ?? []) as Array<{ results: { bindings: Array<Record<string, { value: string }>> } }>) {
       for (const [name, term] of Object.entries(table.results.bindings[0] ?? {})) values[name] = term.value;
     }
+    for (const limit of (call.body.limits ?? []) as Array<{ name: string; value: number }>) values[`limit ${limit.name}`] = String(limit.value);
     return values;
   };
 
@@ -113,19 +110,15 @@ describe('OGC routes in cql2 mode', () => {
     expect(conformance.body.conformsTo).toContain('http://www.opengis.net/spec/cql2/1.0/conf/cql2-json');
   });
 
-  it('builds the queryables from luc:config, filtered by the ogc object, as the caller', async () => {
+  it('builds the queryables from the queryables query, as the caller', async () => {
     const queryables = await get('/ogc/survey/collections/buildings/queryables');
-    expect(queryables.body.properties).toEqual({
-      name: { type: 'string', title: 'Name' },
-      height: { type: 'number', title: 'Height (m)' },
-      geometry: { format: 'geometry-any' },
-    });
+    expect(queryables.body.properties).toEqual({ geometry: { format: 'geometry-any' }, name: { type: 'string', title: 'Name' } });
   });
 
-  it('binds every luc:query argument on a plain call, and pages by cursor', async () => {
+  it('runs a plain call with no filter, and pages by cursor', async () => {
     const page = await get('/ogc/survey/collections/buildings/items');
     expect(page.status).toBe(200);
-    expect(lastArguments()).toEqual({ cql: '', limit: '3', offset: '0', after: '*' });
+    expect(lastArguments()).toEqual({ collectionId: 'buildings', 'limit 1': '3' });
     expect(calls.at(-1)!.authorization).toBe('Bearer t');
     expect(page.body.numberMatched).toBe(7);
     expect(page.body.numberReturned).toBe(2);
@@ -135,59 +128,38 @@ describe('OGC routes in cql2 mode', () => {
     expect(next.href).toBe('http://localhost:80/ogc/survey/collections/buildings/items?cursor=c2');
 
     await get('/ogc/survey/collections/buildings/items?cursor=c2');
-    expect(lastArguments().after).toBe('c2');
+    expect(lastArguments().cursor).toBe('c2');
   });
 
-  it('renames filter properties to field IRIs and adds bbox, datetime and queryable clauses', async () => {
+  it('sends the filter, bbox and queryables as one CQL2-JSON filter', async () => {
     const filter = JSON.stringify({ op: '>', args: [{ property: 'height' }, 10] });
-    const query = new URLSearchParams({
-      filter,
-      'filter-lang': 'cql2-json',
-      bbox: '110,-40,120,-30',
-      datetime: '2025-01-01T00:00:00Z/..',
-      name: 'Hall',
-    });
+    const query = new URLSearchParams({ filter, 'filter-lang': 'cql2-json', bbox: '110,-40,120,-30', name: 'Hall' });
     const page = await get(`/ogc/survey/collections/buildings/items?${query}`);
     expect(page.status).toBe(200);
-    expect(JSON.parse(lastArguments().cql)).toEqual({
+    expect(JSON.parse(lastArguments().filter!)).toEqual({
       op: 'and',
       args: [
-        { op: '>', args: [{ property: `${FIELD}height` }, 10] },
-        { op: 's_intersects', args: [{ property: `${FIELD}location` }, { bbox: [110, -40, 120, -30] }] },
-        { op: '>=', args: [{ property: `${FIELD}observed` }, { timestamp: '2025-01-01T00:00:00Z' }] },
-        { op: '=', args: [{ property: `${FIELD}name` }, 'Hall'] },
+        { op: '>', args: [{ property: 'height' }, 10] },
+        { op: 's_intersects', args: [{ property: 'geometry' }, { bbox: [110, -40, 120, -30] }] },
+        { op: '=', args: [{ property: 'name' }, 'Hall'] },
       ],
     });
   });
 
-  it('refuses a filter the index would refuse, before the call', async () => {
-    const range = JSON.stringify({ op: '<', args: [{ property: 'name' }, 'M'] });
-    const refused = await get(`/ogc/survey/collections/buildings/items?filter-lang=cql2-json&filter=${encodeURIComponent(range)}`);
-    expect(refused.status).toBe(400);
-    expect(refused.body.description).toContain('text field');
-    expect(calls.some(call => call.body.targetId === spec.tool.targetId)).toBe(false);
-
-    const hidden = JSON.stringify({ op: '=', args: [{ property: 'secret' }, 'x'] });
-    const notQueryable = await get(`/ogc/survey/collections/buildings/items?filter-lang=cql2-json&filter=${encodeURIComponent(hidden)}`);
-    expect(notQueryable.status).toBe(400);
-    expect(notQueryable.body.description).toContain('"secret"');
-
+  it('refuses a filter that is not CQL2-JSON, before the call', async () => {
     const text = await get('/ogc/survey/collections/buildings/items?filter=name%3D%27x%27');
     expect(text.status).toBe(400);
     expect(text.body.description).toContain('cql2-json');
+    expect(calls.some(call => call.body.targetId === service.slots.items.versionId)).toBe(false);
   });
 
-  it('finds one feature by an entityIri clause', async () => {
-    answer = {
-      status: 200,
-      body: { head: { vars: ['feature', 'geom', 'name'] }, results: { bindings: [featureRow('b2', 'c1')] } },
-    };
+  it('finds one feature with the item query', async () => {
+    answer = { status: 200, body: { head: { vars: ['featureId', 'geometry', 'name'] }, results: { bindings: [featureRow('b2', 'c1')] } } };
     const one = await get('/ogc/survey/collections/buildings/items/b2');
     answer = null;
     expect(one.status).toBe(200);
     expect(one.body.id).toBe('b2');
-    expect(JSON.parse(lastArguments().cql)).toEqual({ op: '=', args: [{ property: 'entityIri' }, 'https://example.org/building/b2'] });
-    expect(lastArguments().feature).toBe('https://example.org/building/b2');
+    expect(lastArguments('item')).toEqual({ collectionId: 'buildings', featureId: 'b2' });
   });
 
   it('maps the index cursor errors to 400', async () => {
@@ -204,5 +176,10 @@ describe('OGC routes in cql2 mode', () => {
     answer = null;
     expect(forbidden.status).toBe(403);
     expect(forbidden.body).toEqual({ error: 'Forbidden' });
+  });
+
+  it('answers 404 for a path no service has', async () => {
+    expect((await get('/ogc/nope/collections')).status).toBe(404);
+    expect((await get('/ogc/survey/collections/buildings/nothing')).status).toBe(404);
   });
 });

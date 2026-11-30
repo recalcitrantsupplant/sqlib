@@ -1,0 +1,6 @@
+SELECT ?property ?type ?title WHERE {
+  VALUES (?property ?type ?title) {
+    ("name" "string" "Name")
+    ("buildingHeight" "number" "Height (m)")
+  }
+}

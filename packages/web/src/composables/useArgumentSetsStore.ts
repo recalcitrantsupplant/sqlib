@@ -15,12 +15,17 @@ import { computed, reactive } from 'vue';
 import { useApiClient } from './useApiClient.js';
 import { summarizeArgumentSet } from '../types/argument-sets';
 import type { ArgumentSetDetail, ArgumentSetSummary, ArgumentSetVersionDetail } from '../types/argument-sets';
+import { statusOf, type LoadStatus } from '../lib/loadState';
 
 type ArgumentSetsState = {
   argumentSets: ArgumentSetSummary[];
   versionsBySet: Record<string, ArgumentSetVersionDetail[]>;
   loading: boolean;
   error: string | null;
+  /** True once a load has returned the server's list. */
+  loaded: boolean;
+  /** The library `argumentSets` was listed for. */
+  loadedLibrary: string | null;
 };
 
 const state = reactive<ArgumentSetsState>({
@@ -28,6 +33,8 @@ const state = reactive<ArgumentSetsState>({
   versionsBySet: {},
   loading: false,
   error: null,
+  loaded: false,
+  loadedLibrary: null,
 });
 
 export function useArgumentSetsStore() {
@@ -44,10 +51,13 @@ export function useArgumentSetsStore() {
       state.argumentSets = [];
       return;
     }
+    if (state.loadedLibrary !== filter.library) state.loaded = false;
     state.loading = true;
     state.error = null;
     try {
+      state.loadedLibrary = filter.library;
       state.argumentSets = (await apiClient.listLibraryArgumentSets(filter.library)) as ArgumentSetSummary[];
+      state.loaded = true;
     } catch (err: unknown) {
       state.error = err instanceof Error ? err.message : 'Failed to load argument sets';
       state.argumentSets = [];
@@ -114,6 +124,8 @@ export function useArgumentSetsStore() {
   return {
     argumentSets,
     loading,
+    /** See `lib/loadState.ts`. */
+    status: computed<LoadStatus>(() => statusOf(state)),
     error,
     loadArgumentSets,
     versionsFor,

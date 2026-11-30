@@ -24,7 +24,9 @@ import { useTestsStore } from './useTestsStore';
 import { useDataGraphsStore } from './useDataGraphsStore';
 import { useTupleSetsStore } from './useTupleSetsStore';
 import { useArgumentSetsStore } from './useArgumentSetsStore';
+import { useOgcServicesStore } from './useOgcServicesStore';
 import type { SectionItemType } from '../lib/sections';
+import type { LoadStatus } from '../lib/loadState';
 
 /**
  * The fields every saved kind carries, as the readers of this module need
@@ -57,6 +59,7 @@ export function useEntityKinds() {
   const dataGraphsStore = useDataGraphsStore();
   const tupleSetsStore = useTupleSetsStore();
   const argumentSetsStore = useArgumentSetsStore();
+  const ogcServicesStore = useOgcServicesStore();
 
   /** Every saved entity of one kind, whatever library it is in. */
   function entitiesOfKind(type: SectionItemType): KindEntity[] {
@@ -72,7 +75,24 @@ export function useEntityKinds() {
       case 'dataGraph': return dataGraphsStore.dataGraphs.value;
       case 'tupleSet': return tupleSetsStore.tupleSets.value;
       case 'argumentSet': return argumentSetsStore.argumentSets.value as unknown as KindEntity[];
+      case 'ogcService': return ogcServicesStore.ogcServices.value;
       default: return [];
+    }
+  }
+
+  /** Where a kind's list is in its load. See `lib/loadState.ts`. */
+  function statusOfKind(type: SectionItemType): LoadStatus {
+    switch (type) {
+      case 'query': return queriesStore.status.value;
+      case 'queryGroup': return queryGroupsStore.status.value;
+      case 'ruleSet': return ruleSetsStore.status.value;
+      case 'benchmark': return benchmarksStore.status.value;
+      case 'etlJob': return etlJobsStore.status.value;
+      case 'test': return testsStore.status.value;
+      case 'dataGraph': return dataGraphsStore.status.value;
+      case 'tupleSet': return tupleSetsStore.status.value;
+      case 'argumentSet': return argumentSetsStore.status.value;
+      default: return 'ready';
     }
   }
 
@@ -90,11 +110,12 @@ export function useEntityKinds() {
       // Library-scoped by construction: an argument set outside a library is
       // addressable by no screen, so an unscoped listing has nothing to show.
       case 'argumentSet': return argumentSetsStore.loadArgumentSets({ library: options.library ?? null });
+      case 'ogcService': return ogcServicesStore.loadOgcServices();
       default: return Promise.resolve();
     }
   }
 
-  return { entitiesOfKind, loadKind };
+  return { entitiesOfKind, statusOfKind, loadKind };
 }
 
 /**

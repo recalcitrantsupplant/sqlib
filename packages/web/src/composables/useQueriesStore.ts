@@ -197,6 +197,7 @@ export function useQueriesStore() {
   return {
     queries,
     loading,
+    status: entities.status,
     error,
     concurrency: entities.concurrency,
     versions: state.versions,

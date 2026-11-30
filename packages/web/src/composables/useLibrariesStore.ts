@@ -87,6 +87,7 @@ export function useLibrariesStore() {
     visibleLibraries,
     loading: entities.loading,
     error: entities.error,
+    status: entities.status,
     concurrency: entities.concurrency,
     loadLibraries: entities.load,
     createLibrary: entities.create,

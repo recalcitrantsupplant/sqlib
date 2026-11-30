@@ -29,6 +29,7 @@ For the reasons behind these settings, see
 | `MCP_HTTP_HOST` | `0.0.0.0` | Listening address in `streamable-http` mode. |
 | `MCP_CATALOGUE` | `both` | Which surfaces the server offers: `both`, `catalogue` or `published`. `catalogue` serves no published tools (`/mcp/{slug}` and `/tools/…` are 404). `published` serves only the published tools: `/mcp` lists them alone, every authoring route is 404, `POST /execute` runs only their pinned versions, and an invalid published tool stops the server at startup instead of being skipped. Anything else throws. See [publishing tools](../guides/publishing-tools.md). |
 | `SQLIB_OGC_BASE_URL` | unset | The absolute URL at the start of each OGC API Features link, such as `https://maps.example.org`. If it is not set, links use `SQLIB_PUBLIC_ORIGIN`, or else the scheme and host of the request, and `APP_PUBLIC_BASE_PATH`. See [publishing OGC collections](../guides/publishing-ogc-collections.md). |
+| `SQLIB_OGC_SPARQL` | `false` | `true` gives each OGC API Features collection a `sparql` route, linked from the collection with `rel=describedby`. It answers with the SPARQL text that `items` runs for the same parameters, with the arguments substituted. Anyone who can read the collection can then read its query. See [publishing OGC collections](../guides/publishing-ogc-collections.md). |
 | `SQLIB_CORS_ORIGINS` | unset: `http://localhost:3001,http://127.0.0.1:3001` (the SPA dev server) when `NODE_ENV=development`, otherwise none | Browser origins allowed to read API and `/mcp` responses, comma-separated. A listed origin is echoed in `access-control-allow-origin` with `access-control-allow-credentials: true`; `*` allows every origin and never sends credentials; an origin not on the list gets no CORS headers, and its preflight gets 404. Set to the empty string to allow none even in development. A production deployment whose SPA is served from another origin than the API must list that origin. The API (`packages/api/src/config/cors.ts`) and the MCP transport read it the same way, since in `dual-http` and `streamable-http` modes they share one instance; `/mcp` answers its own `OPTIONS /mcp` preflight, with the MCP headers, and the API's plugin leaves that path alone. |
 | `PORT` | `3000` | Listening port when `packages/api` is started directly (`APP_MODE=api`). A value that does not parse as a number falls back to 3000. |
 | `SQLIB_LOCATION` | unset | Where this server runs, such as `Sydney`. `/health` reports it, and the web UI shows it beside the warning for a slow round trip. See [Where to run sqlib](../guides/deploying.md#where-to-run-sqlib). |
@@ -357,7 +358,8 @@ what they see.
 
 | Name | Default | Effect |
 | --- | --- | --- |
-| `SQLIB_DEMO` | `false` | Exactly `true` turns it on. The server refuses to start unless `SQLIB_READ_ONLY=true` and `SQLIB_AUTH_MODE=anonymous`. |
+| `SQLIB_DEMO` | `false` | Exactly `true` turns it on. The server refuses to start unless `SQLIB_READ_ONLY=true` (or `SQLIB_DEMO_WRITABLE=true`) and `SQLIB_AUTH_MODE=anonymous`. |
+| `SQLIB_DEMO_WRITABLE` | `false` | Exactly `true` lets demo mode start with `SQLIB_READ_ONLY=false`, and lets every caller store and run ETL SQL. It is for a server that serves one visitor, such as the browser build (`packages/api/browser`). Do not set it on a shared server. |
 | `SQLIB_DEMO_PEOPLE` | unset | A JSON file of demo people. Unset gives demo mode with no people. A file that cannot be read or parsed stops the start. |
 
 The people file:
@@ -584,7 +586,7 @@ not.
 
 | Name | Default | Effect |
 | --- | --- | --- |
-| `SEED_W3C_RULES_SUITE` | unset | Set to exactly `true` to seed the W3C SHACL 1.2 Rules suite as runnable tests at startup. Requires the `rulesSuite` and `tests` flags. Seeding is idempotent. |
+| `SEED_W3C_RULES_SUITE` | unset | Set to exactly `true` to seed the W3C SPARQL-RL suite as runnable tests at startup. Requires the `rulesSuite` and `tests` flags. Seeding is idempotent. |
 | `W3C_RULES_SUITE_DIR` | the suite directory inside `packages/api` | Where that suite is read from. A relative path resolves against the API package root. |
 | `SEED_PATCH_DEMO` | unset | Set to exactly `true` to seed the RDF patch demo library at startup. Requires the `queries` flag. |
 | `SYSTEM_STORE_ASSET_DIR` | `system-store` inside `packages/api` | Where the preloaded system library's assets are read from. |

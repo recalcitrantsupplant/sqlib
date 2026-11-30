@@ -252,8 +252,8 @@ For this reason, tabular input is a *parameter* and RDF input is *data*.
 
 ## Rule, DataBlock and RuleSet
 
-sqlib writes SHACL 1.2 inference rules in **SRL** (Shape Rules Language). SRL is
-a text syntax. `packages/srl` parses, compiles and stratifies it.
+sqlib writes inference rules in **SRL**, the short name of SPARQL-RL. SRL
+is a text syntax. `packages/srl` parses, compiles and stratifies it.
 
 - A **Rule** is one inference rule: a head and a body. Its version stores the
   rule text, the grammar it uses (`srl` or `sparql`), whether it parsed, and the
@@ -400,3 +400,22 @@ connection of the job, against a database that exists only for that test case.
 ETL is off by default (`FEATURE_ETL`, `FEATURE_PLAYGROUND_ETL`). DuckDB SQL can
 read any file on the host, and with the httpfs extension it can send outbound
 requests.
+
+## OgcService
+
+An **OgcService** serves queries as an OGC API Features service, at
+`/ogc/{path}`. The path has one to three segments and is unique across the
+deployment. An `OgcServiceVersion` pins five queries, one for each resource:
+collections, collection, items, item and queryables. The queryables query is
+optional. The queries can come from any library. The version also names the
+backend, the default and maximum page sizes, and a JSON-LD context.
+
+The reserved variable names of each query give its roles. For example,
+`?featureId` is the feature id, `?geometry` is the geometry, and
+`VALUES (?minx ?miny ?maxx ?maxy)` takes the `bbox`. Every other
+single-variable `VALUES` clause of the items query is a queryable.
+
+Saving a version checks each query against the roles of its resource. The
+server serves the new version at its next request. Only an administrator can
+change a service. OGC services are off by default (`FEATURE_OGC`). See
+[Publishing queries as OGC API Features collections](guides/publishing-ogc-collections.md).

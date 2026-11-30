@@ -408,7 +408,7 @@ clean-rauthy:
 # Demos
 # ---------------------------------------------------------------------------
 
-# A rules workbench on :3005, with the W3C SHACL 1.2 Rules suite seeded as 336
+# A rules workbench on :3005, with the W3C SPARQL-RL suite seeded as 336
 # runnable Tests in its own store (packages/api/tmp/rules-tests-store).
 #
 # - Rules, data graphs, tests, queries and query groups are on; benchmarks and
@@ -422,7 +422,7 @@ clean-rauthy:
 # - Seeding is idempotent. A restart also tags a store seeded before tags
 #   existed, and keeps the tags you added.
 #
-# Run the API with the W3C SHACL 1.2 Rules suite loaded as Tests
+# Run the API with the W3C SPARQL-RL suite loaded as Tests
 [group('demos')]
 run-local-rules-tests: _build-deps
     SEED_W3C_RULES_SUITE="true" \

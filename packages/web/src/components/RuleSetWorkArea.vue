@@ -158,6 +158,7 @@
                 :parse-error="parseError"
                 :rule-count="analysis?.ruleCount ?? 0"
                 :data-block-count="analysis?.dataBlockCount ?? 0"
+                :counts-pending="!analysis && validationState !== 'error' && srlDocument.trim().length > 0"
                 :strata-count="stratification?.strataCount ?? 0"
                 :stratified="stratification?.stratified ?? true"
                 @focus-stratification="focusTab('stratification')"
@@ -191,7 +192,8 @@
         v-model:tuple-set-version-id="tupleSetVersionId"
         v-model:inline-tuples="tupleSeeds"
         v-model:data-source="dataSource"
-        v-model:data-graph-version-id="dataGraphVersionId"
+        :data-graph-version-id="dataGraphVersionId"
+        @update:data-graph-version-id="pickDataGraph"
         v-model:data-graph-inline="dataGraphInline"
         v-model:data-graph-inline-format="dataGraphInlineFormat"
         :details="detailsProps"
@@ -207,6 +209,7 @@
         :tuple-set-options="tupleSetOptions"
         :tuple-declarations="tupleDeclarations"
         :data-graph-options="dataGraphOptions"
+        :data-graph-options-pending="dataGraphOptionsPending"
         :saved-tuple-preview="savedTuplePreview"
         :saved-data-preview="savedDataPreview"
         :saving-tuples="savingTupleSet"
@@ -215,6 +218,7 @@
         :test-disabled-reason="testDisabledReason"
         :execution-result="executionResult"
         :executed-at="executionTimestamp"
+        :executed-on="executionSource"
         :editor-extensions="readOnlyExtensions"
         :input-editor-extensions="inputExtensions"
         :tuple-editor-extensions="tupleExtensions"
@@ -297,6 +301,8 @@ import { useActiveLibrary } from '../composables/useActiveLibrary';
 import { useFeatureFlags } from '../composables/useFeatureFlags';
 import { useScratchRecord } from '../composables/useScratchRecord';
 import { loadLastRun, runCacheKey, saveLastRun } from '@/lib/lastRunCache';
+import { getLastDataGraph, setLastDataGraph } from '@/lib/backendDefaults';
+import { useRememberedTab } from '@/lib/inspectorTabs';
 import { useEditorDocumentKey } from '../composables/useEditorDocumentKey';
 import { useSrlAnalysis } from '../composables/useSrlAnalysis';
 import { useCallableDrafts } from '../composables/useCallableDrafts';
@@ -316,6 +322,10 @@ import { parseTupleDeclarations } from '../lib/tupleSetLabels';
 import { rdfSyntaxHighlighting } from '../lib/codemirrorHighlight';
 import type { Library, RuleSetUpdateInput } from '@sparql-query-lib/contracts';
 import { NO_STAMPS, stampsOf, type EntityStamps } from '@/lib/entityStamps';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 // Bound rather than written inline: vue-tsc 3.3.12 misreads a literal `<…>` in
 // a static attribute and loses the slot props that follow it.
@@ -889,11 +899,14 @@ const {
   initialWidthPercent: 62,
 });
 /*
- * Inputs, not Details. Opening a rule set, the next thing you want is to run it
- * against something — and the tab that says what it runs against is where the
+ * With no tab remembered, Inputs opens. Opening a rule set, the next thing
+ * you want is to run it against something, and the Inputs tab is where the
  * one selection this screen makes for you can be seen and changed.
  */
-const activeTab = ref('inputs');
+const RULE_SET_INSPECTOR_TABS = ['details', 'inputs', 'stratification', 'sparql', 'results', 'code', 'tests'] as const;
+type RuleSetInspectorTab = (typeof RULE_SET_INSPECTOR_TABS)[number];
+/** Kept per rail, so a visit to another rail or another rule set keeps the tab. */
+const activeTab = useRememberedTab<RuleSetInspectorTab>('ruleSet', RULE_SET_INSPECTOR_TABS, 'inputs');
 const inspectorRef = ref<InstanceType<typeof RuleSetInspectorPanel> | null>(null);
 
 /**
@@ -923,7 +936,7 @@ function handleExpandedChange(value: boolean) {
 /** The run row asks, because it is drawn outside the region that knows. */
 const editorExpanded = computed(() => editorExpansion.isExpanded(RULE_SET_EDITOR_REGION));
 
-function focusTab(tab: string) {
+function focusTab(tab: RuleSetInspectorTab) {
   /*
    * The tabs are in the right-hand panel, which a popped-out editor covers.
    * Asking for one is asking to see it, so the pop-out gets out of the way
@@ -1224,6 +1237,7 @@ const resetState = () => {
   selectedRuleId.value = null;
   executionResult.value = null;
   executionTimestamp.value = null;
+  executionSource.value = null;
   locallySavedAt.value = null;
 };
 
@@ -1380,9 +1394,9 @@ async function loadDocumentForSelectedVersion(prefetched?: ReturnType<typeof api
  * The data graph a saved rule set opens with.
  *
  * The draft's pick first, because it is this browser's and the newer of the
- * two; then the rule set's browser default, resolved to the version it would
- * select now; then whatever is already picked. See
- * `composables/useBrowserDefaults.ts`.
+ * two; then the graph last picked here; then the rule set's browser default,
+ * resolved to the version it would select now; then whatever is already
+ * picked. See `composables/useBrowserDefaults.ts` and `lib/backendDefaults.ts`.
  */
 async function applyDataGraphOnOpen(id: string) {
   const draft = draftBody.value;
@@ -1395,6 +1409,13 @@ async function applyDataGraphOnOpen(id: string) {
     dataSource.value = 'inline';
     dataGraphInline.value = draft.dataGraphInline;
     dataGraphInlineFormat.value = draft.dataGraphInlineFormat ?? 'text/turtle';
+    return;
+  }
+  const lastPick = getLastDataGraph(id);
+  const [pickedVersionId] = lastPick ? await browserDefaults.resolveDataGraphs([lastPick]) : [null];
+  if (pickedVersionId && ruleSetIdValue.value === id) {
+    dataSource.value = 'saved';
+    dataGraphVersionId.value = pickedVersionId;
     return;
   }
   const { dataGraphs } = await browserDefaults.load('ruleSet', id);
@@ -1437,14 +1458,16 @@ const loadRuleSet = async (id: string) => {
     ruleSetCurrentVersionId.value = (ruleSet.currentVersion ?? null) as string | null;
     ruleSetStamps.value = stampsOf(ruleSet);
     ruleSetConcurrency.value = ifMatch ?? ruleSetsStore.concurrency[ruleSet.id] ?? null;
-    executionResult.value = null;
-    executionTimestamp.value = null;
+    // An open can run twice for one rule set, and the key does not change on
+    // the second, so the kept run is read here rather than left to the watcher.
+    showLastRun(runCacheKey('rule-set', ruleSet.id));
 
     // The library only names where the rule set lives; nothing below waits on it.
     void ensureLibraryPresent(ruleSetLibraryId.value ?? null);
     await loadRuleSetVersions(ruleSet.id, versionsRequest);
     await loadDocumentForSelectedVersion(documentRequest);
-    void applyDataGraphOnOpen(ruleSet.id);
+    // Awaited, so the rule set counts as loaded only once its data pick is in place.
+    await applyDataGraphOnOpen(ruleSet.id).catch(() => {});
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load rule set';
     console.error('[RuleSetWorkArea] Failed to load rule set:', error);
@@ -1668,6 +1691,8 @@ function setTuplesEnabled(next: boolean) {
 // component's local ExecutionResults interface are independently defined.
 const executionResult = ref<any>(null);
 const executionTimestamp = ref<string | null>(null);
+/** What the shown run read, so a kept result still names its data. */
+const executionSource = ref<string | null>(null);
 const isExecuting = ref(false);
 
 /**
@@ -1678,6 +1703,8 @@ const isExecuting = ref(false);
 interface CachedRuleSetRun {
   result: unknown;
   ranAt: string | null;
+  /** The data the run read, by its name at run time. */
+  source?: string | null;
 }
 
 const lastRunKey = computed(() => (isScratch.value
@@ -1687,14 +1714,19 @@ const lastRunKey = computed(() => (isScratch.value
 /** What the cache holds for the open record, so a restore is not re-saved. */
 let heldRun: string | null = null;
 
+/** Show the run the cache holds for a record, or nothing. */
+function showLastRun(key: string | null) {
+  const restored = loadLastRun<CachedRuleSetRun>(key);
+  heldRun = restored ? JSON.stringify(restored) : null;
+  executionResult.value = restored?.result ?? null;
+  executionTimestamp.value = restored?.ranAt ?? null;
+  executionSource.value = restored?.source ?? null;
+}
+
 watch(
   lastRunKey,
   (key, previous) => {
-    if (key === previous) return;
-    const restored = loadLastRun<CachedRuleSetRun>(key);
-    heldRun = restored ? JSON.stringify(restored) : null;
-    executionResult.value = restored?.result ?? null;
-    executionTimestamp.value = restored?.ranAt ?? null;
+    if (key !== previous) showLastRun(key);
   },
   { immediate: true },
 );
@@ -1702,7 +1734,7 @@ watch(
 watch([executionResult, executionTimestamp], ([result, ranAt]) => {
   // A run in progress clears the panel first; that is not a run to remember.
   if (!result) return;
-  const run: CachedRuleSetRun = { result, ranAt };
+  const run: CachedRuleSetRun = { result, ranAt, source: executionSource.value };
   const serialised = JSON.stringify(run);
   // Restoring is not running: re-writing here would move this record to the
   // front of the eviction queue every time it was merely looked at.
@@ -1794,6 +1826,7 @@ async function run() {
   isExecuting.value = true;
   executionResult.value = null;
   executionTimestamp.value = null;
+  executionSource.value = dataSourceLabel();
   activeTab.value = 'results';
   rightPanelCollapsed.value = false;
 
@@ -1929,8 +1962,11 @@ watch(
     // A draft has no entity to load, and resetting would wipe the document the
     // scratch record just hydrated.
     if (isScratch.value) return;
-    if (id) loadRuleSet(id);
-    else resetState();
+    if (id) void recordPane.track(id, loadRuleSet(id));
+    else {
+      recordPane.cancel();
+      resetState();
+    }
   },
   { immediate: true },
 );
@@ -1942,6 +1978,7 @@ watch(selectedVersionId, (versionId, previous) => {
   if (ruleSetLoading.value) return;
   executionResult.value = null;
   executionTimestamp.value = null;
+  executionSource.value = null;
   void loadDocumentForSelectedVersion();
 });
 
@@ -1956,10 +1993,19 @@ watch(selectedVersionId, (versionId, previous) => {
  * version is a real need for a saved Test (issue #152), which names a version
  * id directly; it is not what the run bar on an editor is for.
  */
+/** The library `dataGraphOptions` answered for. Until then a saved pick has no name yet. */
+const dataGraphOptionsFor = ref<string | null | undefined>(undefined);
+/** The library whose data graphs this rule set offers. */
+const dataGraphLibrary = computed(() =>
+  (isScratch.value ? activeLibraryId.value : (ruleSetLibraryId.value || activeLibraryId.value)) ?? null);
+/** A saved pick's name is not known yet: the options for its library have not answered. */
+const dataGraphOptionsPending = computed(() => dataGraphOptionsFor.value !== dataGraphLibrary.value);
+
 async function loadDataGraphOptions() {
-  const libraryId = isScratch.value ? activeLibraryId.value : (ruleSetLibraryId.value || activeLibraryId.value);
+  const libraryId = dataGraphLibrary.value;
   if (!libraryId) {
     dataGraphOptions.value = [];
+    dataGraphOptionsFor.value = null;
     return;
   }
   try {
@@ -1988,6 +2034,8 @@ async function loadDataGraphOptions() {
     // inline data still works, and so does running with no data graph at all.
     console.warn('[RuleSetWorkArea] Failed to load data graphs:', error);
     dataGraphOptions.value = [];
+  } finally {
+    dataGraphOptionsFor.value = libraryId;
   }
 }
 
@@ -2087,6 +2135,23 @@ const tuplesSummary = computed(() => {
   return rows ? `${rows} ${rows === 1 ? 'row' : 'rows'} inline` : '';
 });
 
+/** What a run reads now, by name: the saved graph and its version, or inline data. */
+function dataSourceLabel(): string | null {
+  if (dataSource.value === 'saved') {
+    const option = dataGraphOptions.value.find((entry) => entry.versionId === dataGraphVersionId.value);
+    return option ? `${option.name} · v${option.version}` : null;
+  }
+  return dataGraphInline.value.trim() ? 'inline data' : null;
+}
+
+/** A data graph picked in the Inputs tab, kept for the next time this rule set opens. */
+function pickDataGraph(versionId: string | null) {
+  dataGraphVersionId.value = versionId;
+  if (isScratch.value || !ruleSetIdValue.value) return;
+  const graphId = dataGraphOptions.value.find((option) => option.versionId === versionId)?.graphId ?? null;
+  setLastDataGraph(ruleSetIdValue.value, graphId);
+}
+
 const dataSummary = computed(() => {
   if (dataSource.value === 'saved') {
     return dataGraphOptions.value.find((option) => option.versionId === dataGraphVersionId.value)?.name ?? '';
@@ -2125,6 +2190,8 @@ const runInputs = computed<RunBarPick[]>(() => [
     kind: 'data',
     value: dataSummary.value,
     empty: !dataSummary.value,
+    pending: !dataSummary.value && dataSource.value === 'saved' && !!dataGraphVersionId.value
+      && dataGraphOptionsPending.value,
     icon: 'data',
     title: dataSummary.value
       ? `Data graph: ${dataSummary.value} — open the Inputs tab to change it`
@@ -2354,6 +2421,7 @@ async function saveInlineDataGraph() {
     dataGraphInline.value = '';
     dataGraphVersionId.value = version.id;
     dataSource.value = 'saved';
+    if (!isScratch.value) setLastDataGraph(ruleSetIdValue.value, graph.id);
     await loadDataGraphOptions();
     toast.success(`Saved “${name}” as a data graph`);
   } catch (error) {
@@ -2364,8 +2432,8 @@ async function saveInlineDataGraph() {
   }
 }
 
+// The rule set itself is loaded by the immediate watcher on `ruleSetId`.
 onMounted(() => {
-  if (props.ruleSetId && !isScratch.value) loadRuleSet(props.ruleSetId);
   void loadDataGraphOptions();
   void loadTupleSetOptions();
 });

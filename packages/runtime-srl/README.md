@@ -1,6 +1,6 @@
 # @sparql-query-lib/runtime-srl
 
-Run a SHACL 1.2 rule set with no server.
+Run a SPARQL-RL rule set with no server.
 
 `RuleSetRunner` loads the base graph, applies the DATA blocks once, then runs
 each stratum of rules to its own fixpoint on an Oxigraph store. It reports

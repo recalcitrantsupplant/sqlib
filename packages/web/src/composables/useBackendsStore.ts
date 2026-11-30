@@ -56,6 +56,7 @@ export function useBackendsStore() {
   return {
     backends: entities.items,
     loading: entities.loading,
+    status: entities.status,
     loaded: entities.loaded,
     error: entities.error,
     concurrency: entities.concurrency,

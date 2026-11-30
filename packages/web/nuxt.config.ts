@@ -53,6 +53,8 @@ const frontendFeatureFlagEnv: Record<string, string | undefined> = {
   // flags above.
   FEATURE_NOTEBOOK: process.env.NUXT_PUBLIC_FEATURE_NOTEBOOK ?? process.env.FEATURE_NOTEBOOK,
   FEATURE_MCP: process.env.NUXT_PUBLIC_FEATURE_MCP ?? process.env.FEATURE_MCP,
+  // The OGC rail section. Off by default, like the API's `/ogc` routes it edits.
+  FEATURE_OGC: process.env.NUXT_PUBLIC_FEATURE_OGC ?? process.env.FEATURE_OGC,
 };
 
 const frontendFeatureFlags = buildFeatureFlags(frontendFeatureFlagEnv);
@@ -346,7 +348,9 @@ export default defineNuxtConfig({
       routes: ROUTED_SECTIONS.map((section) => `/${section}`),
       // The deployment writes `config.json`. The crawler follows its preload
       // hint, and would otherwise write a `config.json/` directory there.
-      ignore: ['/config.json'],
+      // The hint carries the base URL (`/demo/config.json` under
+      // SITE_BASE=/demo/), so the rule matches any path that ends in it.
+      ignore: [/\/config\.json$/],
     },
   },
   alias: {
@@ -374,6 +378,9 @@ export default defineNuxtConfig({
        * administers it, which is the deployment the Connect page exists for.
        */
       mcpUrl: process.env.NUXT_PUBLIC_MCP_URL || '',
+      // `true` when the build ships the OGC map page at `map/` beside the app
+      // (demo/scripts/build-browser-site.sh). Other builds have no such page.
+      ogcMap: process.env.NUXT_PUBLIC_OGC_MAP === 'true',
       featureFlags: frontendFeatureFlags,
       // What is running, for the About block on the splash and the line in
       // Settings. Baked in at build time — `ssr: false` means these are in the

@@ -68,6 +68,7 @@ vi.mock('@/composables/useApiClient', () => ({ useApiClient: () => api }));
  */
 const etl = vi.hoisted(() => ({
   etlJobs: { value: [] as Array<{ id: string; name: string; defaultBackend?: string; libraryIds: string[] }> },
+  status: { value: 'ready' },
   loadEtlJobs: vi.fn(),
   updateEtlJob: vi.fn(),
 }));

@@ -15,6 +15,7 @@
  * edits to it land.
  */
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue';
+import type { LoadStatus } from '../lib/loadState';
 import { useApiClient } from './useApiClient';
 import { useCallableDrafts, type CallableDraft } from './useCallableDrafts';
 import { useEntityDraft } from './useEntityDraft';
@@ -242,11 +243,19 @@ export function useNotebookDocuments(libraryId: Ref<string | null>, editor: Note
 
   /** Why the saved list could not be read, or null. Scratch notebooks still work without it. */
   const loadError = ref<string | null>(null);
+  /** The library `saved` was listed for. `undefined` before the first answer. */
+  const savedFor = ref<string | null | undefined>(undefined);
+  /** Ready only for the library on screen. See `lib/loadState.ts`. */
+  const status = computed<LoadStatus>(() => {
+    if (savedFor.value !== undefined && savedFor.value === libraryId.value) return 'ready';
+    return loadError.value ? 'error' : 'loading';
+  });
 
   async function loadSaved(): Promise<void> {
     const library = libraryId.value;
     if (!library) {
       saved.value = [];
+      savedFor.value = null;
       return;
     }
     let all: Awaited<ReturnType<typeof api.listNotebooks>>;
@@ -269,6 +278,7 @@ export function useNotebookDocuments(libraryId: Ref<string | null>, editor: Note
         currentVersionNumber: notebook.currentVersionNumber ?? null,
         tags: notebook.tags ?? null,
       }));
+    savedFor.value = library;
   }
 
   /**
@@ -392,6 +402,7 @@ export function useNotebookDocuments(libraryId: Ref<string | null>, editor: Note
     documents,
     saved,
     loadError,
+    status,
     openId,
     openKind,
     isSaved,

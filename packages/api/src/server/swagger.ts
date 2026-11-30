@@ -26,7 +26,7 @@ export async function registerSwaggerDocs(
   }
 
   if (featureFlags.rulesSuite) {
-    swaggerTags.push({ name: 'Rule', description: 'Routes for managing SHACL rules' });
+    swaggerTags.push({ name: 'Rule', description: 'Routes for managing SPARQL-RL rules' });
     swaggerTags.push({ name: 'DataBlock', description: 'Routes for managing data blocks' });
     swaggerTags.push({ name: 'RuleSet', description: 'Routes for managing rule sets' });
   }
@@ -37,6 +37,10 @@ export async function registerSwaggerDocs(
 
   if (featureFlags.notebook) {
     swaggerTags.push({ name: 'Notebook', description: 'Routes for managing notebooks' });
+  }
+
+  if (featureFlags.ogc) {
+    swaggerTags.push({ name: 'OgcService', description: 'Routes for managing OGC API Features services' });
   }
 
   if (featureFlags.benchmarks) {

@@ -464,6 +464,8 @@ export const sqlib = createNamespace({
     // content is the notebook document, as JSON, in `contentString`.
     "Notebook",
     "NotebookVersion",
+    "OgcService",
+    "OgcServiceVersion",
 
     // Tests — an invocation spec plus an expectation.
     "Test",
@@ -673,8 +675,17 @@ export const sqlib = createNamespace({
     "publishAll",
     "tool",
 
-    // The OGC API Features collection a query version serves as
-    "ogc"
+    // OGC API Features services: the path under /ogc/, the five queries,
+    // the page sizes and the JSON-LD terms
+    "ogcPath",
+    "collectionsQuery",
+    "collectionQuery",
+    "itemsQuery",
+    "itemQuery",
+    "queryablesQuery",
+    "pageSize",
+    "pageSizeMax",
+    "jsonLdContext"
   ]
 } as const);
 

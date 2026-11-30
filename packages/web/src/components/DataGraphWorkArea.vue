@@ -41,7 +41,8 @@
             conceptual half of this note moved to the section overview, which is
             what someone opening Graphs with nothing selected now reads.
           -->
-          <InlineNote class="group-hint" data-testid="data-graph-storage-note">
+          <!-- Holds its place until this server's limits answer, so the defaults never show as fact. -->
+          <InlineNote class="group-hint" :style="{ visibility: limitsAnswered ? 'visible' : 'hidden' }" data-testid="data-graph-storage-note">
             Up to {{ formatBytes(limits.dataGraphVersionBytes) }} per version and
             {{ formatBytes(limits.dataGraphLibraryBytes) }} across the library. Content is
             stored on the server, and is not loaded into any in-memory backend by saving it
@@ -290,6 +291,10 @@ import type { DataGraphVersion } from '@/composables/useApiClient';
 import { NO_STAMPS, stampsOf, type EntityStamps } from '@/lib/entityStamps';
 import { useServerLimits } from '@/composables/useServerLimits';
 import type { DataGraphFormat } from '@/types/data-graphs';
+import { useRecordPane } from '@/composables/useRecordPane';
+
+/** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
+const recordPane = useRecordPane();
 
 /*
  * The pop-out is named rather than anonymous because the button that opens it
@@ -789,7 +794,7 @@ const ACCEPTED_EXTENSIONS = Object.keys(EXTENSION_FORMATS).join(',');
  * figure. Refusing early is the point — reading a 500 MB file into a string to
  * be told no is a hung tab, not a validation message.
  */
-const { limits, ensureLoaded: loadServerLimits } = useServerLimits();
+const { limits, answered: limitsAnswered, ensureLoaded: loadServerLimits } = useServerLimits();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
@@ -1065,7 +1070,8 @@ async function load(id: string) {
 
 onMounted(() => {
   void loadServerLimits();
-  if (props.dataGraphId) void load(props.dataGraphId);
+  const id = props.dataGraphId;
+  if (id) void recordPane.track(id, load(id));
 });
 
 watch(
@@ -1079,9 +1085,10 @@ watch(
     // A saved graph swaps in place: the one on screen stays until `load`
     // replaces all of it at once. Only leaving every graph empties it.
     if (next) {
-      void load(next);
+      void recordPane.track(next, load(next));
       return;
     }
+    recordPane.cancel();
     loadSequence += 1;
     clearRecord();
   },

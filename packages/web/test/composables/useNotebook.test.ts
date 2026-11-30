@@ -31,14 +31,14 @@ const callables = ref<unknown[]>([]);
 const load = vi.fn();
 
 vi.mock('@/composables/useCallables', () => ({
-  useCallables: () => ({ callables, loading: ref(false), load }),
+  useCallables: () => ({ callables, loading: ref(false), status: ref('ready'), load }),
 }));
 
 const ruleSets = ref<unknown[]>([]);
 const fetchRuleSets = vi.fn();
 
 vi.mock('@/composables/useRuleSetsStore', () => ({
-  useRuleSetsStore: () => ({ ruleSets, fetchRuleSets }),
+  useRuleSetsStore: () => ({ ruleSets, status: ref('ready'), fetchRuleSets }),
 }));
 
 import { useNotebook } from '@/composables/useNotebook';
