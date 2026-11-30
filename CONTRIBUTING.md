@@ -189,7 +189,8 @@ parse gets no version bump and no changelog entry.
 Each change merges to `main` through a pull request.
 
 Write commit messages, pull requests, comments and documentation to
-[docs/writing-style.md](docs/writing-style.md).
+[docs/writing-style.md](docs/writing-style.md). For README scope, page structure and example checks, see the
+[documentation guidelines](docs/writing-guidelines.md).
 
 ## Packages and tests
 

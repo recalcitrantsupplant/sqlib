@@ -82,7 +82,8 @@ Each guide covers one task.
   a text index.
 
 [Writing style](writing-style.md) gives the rules for the prose of these
-pages, the package READMEs, commit messages and code comments.
+pages, the package READMEs, commit messages and code comments. [Writing READMEs and documentation](writing-guidelines.md) gives what a
+README or a page covers, and how to check it against the version it describes.
 
 [CONTRIBUTING.md](../CONTRIBUTING.md) gives contributor setup, the CI checks and
 the commit conventions. [SECURITY.md](../SECURITY.md) tells you how to report a
