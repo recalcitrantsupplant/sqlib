@@ -8,6 +8,11 @@
 # every flag.
 all_features := "FEATURE_NOTEBOOK=true FEATURE_QUERIES=true FEATURE_QUERY_GROUPS=true FEATURE_RULES_SUITE=true FEATURE_BENCHMARKS=true FEATURE_TESTS=true FEATURE_DATA_GRAPHS=true FEATURE_TUPLE_SETS=true FEATURE_ARGUMENT_SETS=true FEATURE_MCP=true FEATURE_ETL=true FEATURE_BACKENDS=true FEATURE_SETTINGS=true FEATURE_RULES_ALLOW_INVALID_SAVE=true FEATURE_RULE_TUPLES=true FEATURE_RULE_AGGREGATES=true FEATURE_PLAYGROUND_QUERIES=true FEATURE_PLAYGROUND_RULES=true FEATURE_PLAYGROUND_ETL=true FEATURE_ASSISTANT=true FEATURE_OGC=true"
 
+# The interface the local API recipes listen on. They run with auth off, or
+# with every feature on, ETL SQL included, so they listen on loopback only. Set
+# SQLIB_DEV_HOST=0.0.0.0 to reach the API from another machine or a container.
+dev_host := env_var_or_default("SQLIB_DEV_HOST", "127.0.0.1")
+
 # The addresses the Rauthy recipes serve sqlib on. They are set here, because
 # an older run may have written other ports to tmp/auth-demo/.env.
 rauthy_addresses := "SQLIB_AUTH_RESOURCE=http://localhost:3005/mcp SQLIB_WEB_ORIGINS=http://localhost:3001"
@@ -27,6 +32,8 @@ lgtm_trace_url := 'http://localhost:3030/explore?schemaVersion=1&panes=%7B%22a%2
 # - Every feature flag is on, including the ones that are off by default: ETL
 #   and its playground (arbitrary DuckDB SQL), the assistant, OGC API Features,
 #   the SRL TUPLE and AGGREGATE extensions, and saving unparseable rules.
+# - The API listens on 127.0.0.1 only. SQLIB_DEV_HOST=0.0.0.0 opens it to
+#   other machines.
 # - Auth is disabled and writes are allowed. The recipe sets SQLIB_AUTH_MODE,
 #   SQLIB_READ_ONLY and MCP_READ_ONLY, so a value left in your shell has no
 #   effect.
@@ -49,7 +56,7 @@ dev: _build-deps _free-dev-ports
     LIBRARY_STORAGE_DIR="./tmp/library-store" \
     NODE_ENV="development" \
     MCP_TRANSPORT="dual-http" \
-    HTTP_PORT=3005 \
+    HTTP_PORT=3005 HTTP_HOST={{dev_host}} \
         pnpm --filter @sparql-query-lib/api exec tsx watch ../mcp-server/src/cli.ts &
     api_pid=$!
     NUXT_PUBLIC_API_BASE_URL="http://localhost:3005" \
@@ -103,7 +110,7 @@ run-local-memory: _build-deps
     NODE_ENV="development" \
     OTEL_ENABLED="false" \
     MCP_TRANSPORT="dual-http" \
-    HTTP_PORT=3005 \
+    HTTP_PORT=3005 HTTP_HOST={{dev_host}} \
     pnpm --filter @sparql-query-lib/api exec tsx watch ../mcp-server/src/cli.ts
 
 # packages/web aliases contracts, types and runtime to source, so this recipe
@@ -321,7 +328,7 @@ dev-auth: _build-deps _free-dev-ports rauthy-up
     NODE_ENV="development" \
     OTEL_ENABLED="false" \
     MCP_TRANSPORT="dual-http" \
-    HTTP_PORT=3005 \
+    HTTP_PORT=3005 HTTP_HOST={{dev_host}} \
         pnpm --filter @sparql-query-lib/api exec tsx watch ../mcp-server/src/cli.ts &
     api_pid=$!
     NUXT_PUBLIC_API_BASE_URL="http://localhost:3005" \
@@ -443,7 +450,7 @@ run-local-rules-tests: _build-deps
     NODE_ENV="development" \
     OTEL_ENABLED="false" \
     MCP_TRANSPORT="dual-http" \
-    HTTP_PORT=3005 \
+    HTTP_PORT=3005 HTTP_HOST={{dev_host}} \
     pnpm --filter @sparql-query-lib/api exec tsx watch ../mcp-server/src/cli.ts
 
 # Run the web UI with the feature flags of `run-local-rules-tests`
@@ -497,7 +504,7 @@ run-local-patch-demo: _build-deps
     NODE_ENV="development" \
     OTEL_ENABLED="false" \
     MCP_TRANSPORT="dual-http" \
-    HTTP_PORT=3005 \
+    HTTP_PORT=3005 HTTP_HOST={{dev_host}} \
     pnpm --filter @sparql-query-lib/api exec tsx watch ../mcp-server/src/cli.ts
 
 # Run the web UI with the feature flags of `run-local-patch-demo`
@@ -554,7 +561,7 @@ demo: _build-deps _free-dev-ports
     # The auth store is built from grants.ttl on each start.
     rm -rf "$state/auth"
     set -a; . demo/server.env; set +a
-    export NODE_ENV=development HTTP_PORT=3005 MCP_TRANSPORT=dual-http \
+    export NODE_ENV=development HTTP_PORT=3005 HTTP_HOST={{dev_host}} MCP_TRANSPORT=dual-http \
         LIBRARY_STORAGE_DIR="$state/store" ETL_OUTPUT_DIR="$state/etl-output" \
         OXIGRAPH_STORAGE_DIR="$state/oxigraph" SQLIB_AUTH_STORE_DIR="$state/auth" \
         SQLIB_DEMO_PEOPLE="$root/demo/people.json" SQLIB_AUTH_SEED_GRANTS="$root/demo/grants.ttl"
@@ -644,7 +651,7 @@ demo-graph-access: _build-deps rauthy-up
     NODE_ENV="development" \
     OTEL_ENABLED="false" \
     MCP_TRANSPORT="dual-http" \
-    HTTP_PORT=3005 \
+    HTTP_PORT=3005 HTTP_HOST={{dev_host}} \
         pnpm --filter @sparql-query-lib/api exec tsx ../mcp-server/src/cli.ts &
     api_pid=$!
     NUXT_PUBLIC_API_BASE_URL="http://localhost:3005" \

@@ -586,6 +586,7 @@ not.
 
 | Name | Default | Effect |
 | --- | --- | --- |
+| `SQLIB_DEV_HOST` | `127.0.0.1` | The address that the Justfile recipes on port 3005 (`dev`, `demo` and the other local API recipes) pass as `HTTP_HOST`. Set `0.0.0.0` to reach the API from another machine or a container. Those recipes turn auth off or every feature on, so set it only on a network that you control. |
 | `SEED_W3C_RULES_SUITE` | unset | Set to exactly `true` to seed the W3C SPARQL-RL suite as runnable tests at startup. Requires the `rulesSuite` and `tests` flags. Seeding is idempotent. |
 | `W3C_RULES_SUITE_DIR` | the suite directory inside `packages/api` | Where that suite is read from. A relative path resolves against the API package root. |
 | `SEED_PATCH_DEMO` | unset | Set to exactly `true` to seed the RDF patch demo library at startup. Requires the `queries` flag. |

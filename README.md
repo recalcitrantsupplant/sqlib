@@ -42,9 +42,9 @@ builds the packages the API needs, which takes a few minutes.
 
 `just` starts every feature flag on, ETL and the assistant included, with auth
 disabled: every caller may read and write. With auth disabled and ETL on, any
-caller can run arbitrary DuckDB SQL in the server process. The API of `just`
-listens on every network interface (`0.0.0.0`), so run it only on a network
-that you control.
+caller can run arbitrary DuckDB SQL in the server process. For this reason the
+API of `just` listens on `127.0.0.1` only. `SQLIB_DEV_HOST=0.0.0.0 just` makes
+it listen on every interface. Set it only on a network that you control.
 [SECURITY.md](SECURITY.md) describes the posture of a deployment.
 
 The library is in `packages/api/tmp/library-store/library.sqlite`. It survives

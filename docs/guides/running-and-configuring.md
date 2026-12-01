@@ -61,6 +61,10 @@ sqlib:
 | `clean-docker` | Deletes the `sqlib-data` volume |
 | `run-frontend API_URL` | The web UI against any API base URL, default `http://localhost:3005` |
 
+The recipes that start an API on port 3005 listen on `127.0.0.1` only, because
+they run with auth off or with every feature on. To reach that API from another
+machine or a container, start the recipe with `SQLIB_DEV_HOST=0.0.0.0`.
+
 The recipes that take an argument default it, so `just build-docker` tags
 `latest` and `just run-frontend` targets `http://localhost:3005`.
 
