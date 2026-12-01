@@ -121,6 +121,7 @@ RUN set -eu; \
 # Stage 2: Production image. Debian (glibc) for the reason given on the builder.
 FROM node:26-bookworm-slim AS production
 WORKDIR /app
+LABEL org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production
 
 # Install pnpm directly. Corepack was removed from Node core in 25, so
