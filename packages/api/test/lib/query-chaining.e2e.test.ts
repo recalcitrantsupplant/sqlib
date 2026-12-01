@@ -656,7 +656,7 @@ describe('Query Chaining End-to-End', () => {
       cache.set(qv2, {
         $id: qv2,
         '@type': 'QueryVersion',
-        queryString: 'SELECT ?exists (COUNT(*) as ?count) WHERE { VALUES (?exists) { (UNDEF) } ?x a <http://example.org/Entity> }',
+        queryString: 'SELECT ?exists (COUNT(*) as ?count) WHERE { VALUES (?exists) { (UNDEF) } ?x a <http://example.org/Entity> } GROUP BY ?exists',
         queryType: QueryTypeIri.select
       });
 

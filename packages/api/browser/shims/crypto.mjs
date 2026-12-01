@@ -1,5 +1,5 @@
 // node:crypto for the browser build: Web Crypto plus a synchronous SHA-256.
-import { sha256 } from '@noble/hashes/sha256';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { Buffer } from 'node:buffer';
 
 class Hash {
