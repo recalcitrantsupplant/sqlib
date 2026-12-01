@@ -822,6 +822,15 @@ const hasDetectedOutputs = computed(() => {
   gap: 12px; /* Add 12px gap */
 }
 
+/*
+ * The tab scrolls as one column. Each section keeps its content height: a
+ * section with overflow: hidden (the VALUES clause, the scalars) would
+ * otherwise shrink to fit the pane and clip its own last rows.
+ */
+.arguments-content > * {
+  flex-shrink: 0;
+}
+
 
 
 
