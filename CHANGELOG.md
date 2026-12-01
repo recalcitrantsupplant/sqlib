@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.4.0](https://github.com/recalcitrantsupplant/sqlib/compare/v0.3.0...v0.4.0) (2026-12-01)
+
+
+### Features
+
+* add a Rail demo that runs in demo mode with one command ([#270](https://github.com/recalcitrantsupplant/sqlib/issues/270)) ([286423f](https://github.com/recalcitrantsupplant/sqlib/commit/286423fa0a8fb2e785821a412900cddb1d1d291b))
+* **demo:** add an OGC API Features map page to the browser-only Rail demo ([#278](https://github.com/recalcitrantsupplant/sqlib/issues/278)) ([a845f5d](https://github.com/recalcitrantsupplant/sqlib/commit/a845f5d9d6afe4a3e30983987aca6504dd895a29))
+* **demo:** make the browser-only demo writable, kept in the visitor's browser ([#276](https://github.com/recalcitrantsupplant/sqlib/issues/276)) ([c3524b4](https://github.com/recalcitrantsupplant/sqlib/commit/c3524b4f392cbf4290643061639188be24783469))
+* **ogc:** OGC services from five pinned queries, with JSON-LD contexts ([#280](https://github.com/recalcitrantsupplant/sqlib/issues/280)) ([7659ed3](https://github.com/recalcitrantsupplant/sqlib/commit/7659ed36ff46fb9ee8a80e1a01d8c1ef6057f8b5))
+* publish sqlib as a static site with no library, and take the demo out of the image ([#293](https://github.com/recalcitrantsupplant/sqlib/issues/293)) ([1661a00](https://github.com/recalcitrantsupplant/sqlib/commit/1661a006159f842cac33a79f04693462e61bb6d8))
+* run the Rail demo as a static site with the API in the browser ([#275](https://github.com/recalcitrantsupplant/sqlib/issues/275)) ([c75c1cb](https://github.com/recalcitrantsupplant/sqlib/commit/c75c1cbe019412ed02cf2e9a9c5ea5603e642c60))
+
+
+### Bug Fixes
+
+* **browser:** let a second tab run without the OPFS store, and log disabled features at info ([#301](https://github.com/recalcitrantsupplant/sqlib/issues/301)) ([ca6ec46](https://github.com/recalcitrantsupplant/sqlib/commit/ca6ec46625dc19d41eaf589908b907f9c21cc020))
+* **browser:** load a gzipped library and log at warn in the static site ([#299](https://github.com/recalcitrantsupplant/sqlib/issues/299)) ([cd17f42](https://github.com/recalcitrantsupplant/sqlib/commit/cd17f42132e503c2fa06e2a9f87f0ce1143285e8))
+* **web:** count an edit back to an earlier state as that edit ([#283](https://github.com/recalcitrantsupplant/sqlib/issues/283)) ([add0c44](https://github.com/recalcitrantsupplant/sqlib/commit/add0c44832e958463a24f5facfbce580ee2027da))
+* **web:** count notebooks and argument sets on the home screen, and name the app sqlib ([#272](https://github.com/recalcitrantsupplant/sqlib/issues/272)) ([5530c07](https://github.com/recalcitrantsupplant/sqlib/commit/5530c0731c1f34d8f6c210aee79d54cefbd9a590))
+* **web:** fit three result columns in a narrow results panel ([#288](https://github.com/recalcitrantsupplant/sqlib/issues/288)) ([f20ba6a](https://github.com/recalcitrantsupplant/sqlib/commit/f20ba6a7169d1bc07f448659ee01564d81701fbb))
+* **web:** keep the backend, data graph and tab when you switch rails ([#277](https://github.com/recalcitrantsupplant/sqlib/issues/277)) ([8879267](https://github.com/recalcitrantsupplant/sqlib/commit/8879267e5b5e3ff2facb0ac1f17d8401ed4c8700))
+* **web:** render a library's description as Markdown, without its PREFIX lines ([#287](https://github.com/recalcitrantsupplant/sqlib/issues/287)) ([d55a305](https://github.com/recalcitrantsupplant/sqlib/commit/d55a305ce59427b2b3930537eef8c0de258d8ede))
+* **web:** scroll the Arguments and Code tabs as one column ([#297](https://github.com/recalcitrantsupplant/sqlib/issues/297)) ([d81a505](https://github.com/recalcitrantsupplant/sqlib/commit/d81a50582211776dacd32eb81395edef2f46c371))
+* **web:** show placeholders until data loads, never empty or missing ([#289](https://github.com/recalcitrantsupplant/sqlib/issues/289)) ([ba500d6](https://github.com/recalcitrantsupplant/sqlib/commit/ba500d6976985986e63dd986219612cc22cdba0f))
+
+
+### Performance Improvements
+
+* **web:** cut the API calls a page load makes from 89 to 23 ([#274](https://github.com/recalcitrantsupplant/sqlib/issues/274)) ([201d79d](https://github.com/recalcitrantsupplant/sqlib/commit/201d79def8a8970d732e854b87acb1dc9e6ef722))
+
 ## [0.3.0](https://github.com/recalcitrantsupplant/sqlib/compare/v0.2.0...v0.3.0) (2026-11-25)
 
 
