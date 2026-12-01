@@ -25,9 +25,9 @@
   },
   "dependencies": {
     "@sparql-query-lib/compiler": "workspace:*",
-    "@traqula/generator-sparql-1-2": "1.4.0",
-    "@traqula/parser-sparql-1-2": "1.4.0",
-    "@traqula/rules-sparql-1-2": "1.4.0"
+    "@traqula/generator-sparql-1-2": "1.5.0",
+    "@traqula/parser-sparql-1-2": "1.5.0",
+    "@traqula/rules-sparql-1-2": "1.5.0"
   },
   "devDependencies": {
     "@duckdb/node-api": "2.0.0-r.1",
