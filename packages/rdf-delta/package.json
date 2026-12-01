@@ -25,17 +25,17 @@
   },
   "dependencies": {
     "@sparql-query-lib/compiler": "workspace:*",
-    "@traqula/generator-sparql-1-2": "1.4.0",
-    "@traqula/parser-sparql-1-2": "1.4.0",
-    "@traqula/rules-sparql-1-2": "1.4.0"
+    "@traqula/generator-sparql-1-2": "1.5.0",
+    "@traqula/parser-sparql-1-2": "1.5.0",
+    "@traqula/rules-sparql-1-2": "1.5.0"
   },
   "devDependencies": {
     "@duckdb/node-api": "2.0.0-r.1",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "oxigraph": "0.5.13",
     "rdf-canonize": "^5.0.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
