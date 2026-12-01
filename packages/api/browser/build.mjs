@@ -157,7 +157,6 @@ function browserEnv() {
     SQLIB_AUTH_MODE: 'disabled',
     SQLIB_READ_ONLY: 'false',
     SQLIB_QUERY_WORKERS: '0',
-    SQLIB_LOG_LEVEL: 'warn',
     LOG_LEVEL: 'warn',
     OTEL_ENABLED: 'false',
     ETL_OUTPUT_DIR: BROWSER_PATHS.etlOutput,

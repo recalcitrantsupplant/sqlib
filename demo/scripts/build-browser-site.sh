@@ -44,6 +44,7 @@ fi
 
 # The library, and the settings, people and grants the API starts with.
 cp "${store}" "${out}/sqlib-api/library.sqlite"
+gzip -9 -n -c "${store}" >"${out}/sqlib-api/library.sqlite.gz"
 etl_output="${DEMO_ETL_OUTPUT:-$(dirname "$(dirname "${store}")")/etl-output}"
 set -- --env "${root}/demo/server.env" --people "${root}/demo/people.json" --grants "${root}/demo/grants.ttl"
 if [ -d "${etl_output}" ]; then set -- "$@" --etl-output "${etl_output}"; fi
