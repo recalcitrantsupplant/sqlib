@@ -13,6 +13,7 @@ A site adds two files beside the Worker. Both are optional.
 | File | Use | Without it |
 | --- | --- | --- |
 | `sqlib-api/library.sqlite` | The library a visitor starts from: a sqlib SQLite store | An empty library, with only the System library |
+| `sqlib-api/library.sqlite.gz` | The same library, gzipped. The Worker reads it in place of `library.sqlite` when it is there | `library.sqlite` |
 | `sqlib-api/site.json` | Settings applied over the bundle's, and files the API reads, such as demo people and grants | Auth off and writes open |
 
 `site-config.mjs` writes `site.json` from a server env file:
@@ -73,7 +74,7 @@ The outdir holds:
 | `sqlite3.wasm` | 0.41 MB | At start |
 | `sqlib-duckdb.js` | 0.05 MB | On the first ETL call |
 
-A site may serve `library.sqlite` and `site.json` beside them. duckdb-wasm itself
+A site may serve `library.sqlite`, `library.sqlite.gz` and `site.json` beside them. duckdb-wasm itself
 (`duckdb-eh.wasm`, 34 MB, 7.6 MB gzip) comes from jsDelivr by default, because
 one file of that size is larger than some static hosts accept. Set
 `duckdbBaseUrl` to serve it from elsewhere.

@@ -1,7 +1,7 @@
 /** Messages between the page and the API Worker. */
 export interface WorkerInit {
   type: 'init';
-  /** URL of the site's library.sqlite. A site with none starts with an empty library. */
+  /** URL of the site's library.sqlite. The Worker reads `<libraryUrl>.gz` first when the site has it. A site with neither starts with an empty library. */
   libraryUrl: string;
   /** URL of the site's settings, `site.json` (site-config.mjs). A site with none runs with auth off and writes open. */
   siteUrl?: string;

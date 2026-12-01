@@ -113,16 +113,32 @@ function isSqlite(bytes: Uint8Array): boolean {
 }
 
 /**
- * The site's library file, or null when the site has none. A static host can
- * answer a missing file with its app shell and status 200, so a reply that is
- * not a SQLite file counts as missing.
+ * The site's library file, or null when the site has none. The Worker reads
+ * the gzip copy `<url>.gz` first and the plain file when there is no copy.
+ * Some static hosts do not compress a SQLite file, and the gzip copy of a
+ * library is often a tenth of its size. A static host can answer a missing
+ * file with its app shell and status 200, so a reply that is not a SQLite
+ * file or a gzip file counts as missing.
  */
 async function siteLibrary(url: string): Promise<Uint8Array | null> {
+  return await fetchLibrary(`${url}.gz`) ?? await fetchLibrary(url);
+}
+
+async function fetchLibrary(url: string): Promise<Uint8Array | null> {
   const res = await fetch(url);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`The library could not be loaded: ${res.status} ${url}`);
   const bytes = new Uint8Array(await res.arrayBuffer());
-  return isSqlite(bytes) ? bytes : null;
+  // A host that sends the .gz file with Content-Encoding: gzip gives the
+  // browser's decoded bytes, which are already SQLite.
+  if (isSqlite(bytes)) return bytes;
+  if (!isGzip(bytes)) return null;
+  const plain = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  return isSqlite(plain) ? plain : null;
+}
+
+function isGzip(bytes: Uint8Array): boolean {
+  return bytes.byteLength >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
 }
 
 /** The site's settings (site-config.mjs), or none. A reply that is not JSON counts as none. */
