@@ -51,10 +51,15 @@ One image serves each runtime mode. `APP_MODE` selects the mode:
 ## Running the image
 
 ```bash
-docker run -p 3000:3000 \
+docker run -p 127.0.0.1:3000:3000 \
   -v sqlib-storage:/app/packages/api/storage \
   <image>:<tag>
 ```
+
+This command publishes port 3000 on the loopback interface only. The image
+turns on every feature flag and sets `SQLIB_AUTH_MODE=disabled`, so each caller
+that can reach the port has full access, ETL SQL included. Publish the port on
+another interface only after you set the environment below.
 
 The image's `ENV` sets the defaults of a local `just` run: the SQLite library
 store, every feature flag on, and `SQLIB_AUTH_MODE=disabled`. Those defaults
@@ -598,8 +603,7 @@ deployment needs them. They are off in the code for these reasons:
   configured backend.
 
 To turn on any of them is a decision about what the callers of the deployment
-can do. `ruleTuples` is off, because its extension is not part of SHACL 1.2
-Rules. [Feature flags](../reference/feature-flags.md) gives the full list, with
+can do. `ruleTuples` is off, because its extension is not part of SPARQL-RL. [Feature flags](../reference/feature-flags.md) gives the full list, with
 defaults.
 
 **Backend credentials come from the environment.** A registered backend

@@ -1,53 +1,20 @@
 # sqlib
 
-sqlib (`sparql-query-lib`) is a self-hostable server, web UI and MCP server for
-authoring, versioning, parameterising, composing, testing, benchmarking and
-exporting SPARQL queries and SPARQL-RL rules. It runs them against any
-SPARQL endpoint you configure as a backend, or against an in-process Oxigraph
-store. By default it keeps its own state in SQLite files on local disk: the
-library in `library.sqlite`, and grants in `auth.sqlite` when auth is on. No
-database server is needed.
+sqlib (`sparql-query-lib`) stores versioned SPARQL queries and runs them with
+caller-supplied parameters. Use the web UI, the REST API or MCP to author and
+run them.
+
+sqlib also stores and runs inference rules written in SPARQL-RL (SRL). It
+composes queries into groups, tests and benchmarks them, and exports a library
+as a page that runs without the server. Queries run against any SPARQL endpoint
+that you configure as a backend, or against an in-process Oxigraph store. By
+default sqlib keeps its own state in SQLite files on local disk: the library in
+`library.sqlite`, and grants in `auth.sqlite` when auth is on. No database
+server is needed.
 
 ## Quick start
 
-From a clone, with Node 26, pnpm 11.1.2 and [`just`](https://github.com/casey/just)
-1.27 or later:
-
-```bash
-just
-```
-
-Open <http://localhost:3001>. The first run installs the dependencies and
-builds the packages the API needs, which takes a few minutes.
-
-To see every feature on example data, run `just demo` instead. It starts
-sqlib read-only with the Rail library and four demo people to switch between.
-See [demo/README.md](demo/README.md).
-
-With Docker only, build the image and run it:
-
-```bash
-docker build -t sqlib .
-docker run --rm -p 127.0.0.1:3000:3000 sqlib
-```
-
-The API is then on <http://localhost:3000> and MCP on
-<http://localhost:3000/mcp>. The image has no web UI; to use it, run
-`just run-frontend http://localhost:3000` from a clone.
-
-Both routes start sqlib with the same defaults:
-
-| Setting | Default |
-| --- | --- |
-| Library store | SQLite (`library.sqlite`) |
-| Feature flags | All on, including ETL, the assistant and OGC API Features |
-| Auth | Disabled: every caller may read and write |
-
-With auth disabled and ETL on, any caller can run arbitrary DuckDB SQL in the
-server process. Publish the port on `127.0.0.1` or on a network you control
-only. [SECURITY.md](SECURITY.md) describes the posture of a deployment.
-
-### Prerequisites
+You need:
 
 - Node 26 (the version in [`.nvmrc`](.nvmrc), which CI and both Docker images
   use).
@@ -58,9 +25,14 @@ only. [SECURITY.md](SECURITY.md) describes the posture of a deployment.
   only task runner in this repository.
 - Docker, only to build or run the container image.
 
-### What `just` starts
+From a clone, run:
 
-`just` runs the `dev` recipe:
+```bash
+just
+```
+
+Open <http://localhost:3001>. The first run installs the dependencies and
+builds the packages the API needs, which takes a few minutes.
 
 | Address | What |
 | --- | --- |
@@ -68,27 +40,45 @@ only. [SECURITY.md](SECURITY.md) describes the posture of a deployment.
 | <http://localhost:3005> | The REST API. `/` redirects to the OpenAPI browser at `/docs/`, and `GET /health` reports status and auth mode |
 | <http://localhost:3005/mcp> | The MCP endpoint, streamable HTTP |
 
+`just` starts every feature flag on, ETL and the assistant included, with auth
+disabled: every caller may read and write. With auth disabled and ETL on, any
+caller can run arbitrary DuckDB SQL in the server process. For this reason the
+API of `just` listens on `127.0.0.1` only. `SQLIB_DEV_HOST=0.0.0.0 just` makes
+it listen on every interface. Set it only on a network that you control.
+[SECURITY.md](SECURITY.md) describes the posture of a deployment.
+
 The library is in `packages/api/tmp/library-store/library.sqlite`. It survives
 a restart; `just clean-local-memory` deletes it. Ctrl-C stops both processes.
+[Running and configuring](docs/guides/running-and-configuring.md) lists the
+other recipes, stores and settings.
 
-`just --list` shows the other recipes by group: other stores, auth behind a
-local Rauthy, demos, HTTPS, Docker and observability.
-[docs/reference/scripts.md](docs/reference/scripts.md) describes each one.
+### Try the Rail demo
 
-### Keeping data in Docker
+The Rail demo shows every feature on example data. See
+[demo/README.md](demo/README.md).
 
-The image keeps all of its state under `/app/packages/api/storage`. Without a
-volume, the data is lost when the container is removed. Mount a named volume
-there to keep it:
+| Command | Edits |
+| --- | --- |
+| `just demo` | None. The server is read-only, and is the same for every visitor. Four demo people show what each grant gives |
+| `just build-browser-demo` | Allowed. The API runs in the visitor's browser, and keeps each visitor's edits in that browser. "Reset demo" in the account menu deletes them. A new library file in a later build also deletes them |
+
+The browser build has limits, such as one tab at a time:
+[packages/api/browser/README.md](packages/api/browser/README.md#limits).
+
+### Run the image with Docker only
 
 ```bash
-docker run --rm -p 127.0.0.1:3000:3000 -v sqlib-data:/app/packages/api/storage sqlib
+docker build -t sqlib .
+docker run --rm -p 127.0.0.1:3000:3000 sqlib
 ```
 
-`just build-docker` and `just run-docker` do the same with the image tag
-`sparql-query-lib:latest`, on port 3005. A deployment sets its own
-environment, which overrides these defaults: see
-[deploying](docs/guides/deploying.md).
+The API is then on <http://localhost:3000> and MCP on
+<http://localhost:3000/mcp>. The image has no web UI; to use it, run
+`just run-frontend http://localhost:3000` from a clone. The image has the same
+defaults as `just`: the SQLite store, every feature flag on and auth disabled.
+Without a volume, the data is lost when the container is removed.
+[Deploying](docs/guides/deploying.md#running-the-image) gives the volume and
+the settings that a deployment overrides.
 
 ## Limitations to know before you rely on it
 

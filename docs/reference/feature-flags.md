@@ -56,14 +56,15 @@ sqlib trims the value of a flag, and parses it without regard to case:
 | `playgroundRules` | `FEATURE_PLAYGROUND_RULES` | on | The unsaved rules playground; `POST /playground/rules/execute` |
 | `playgroundEtl` | `FEATURE_PLAYGROUND_ETL` | **off** | The ETL rail section; `POST /playground/etl/execute` |
 | `assistant` | `FEATURE_ASSISTANT` | **off** | The in-app build assistant; the `/assistant` routes |
-| `ogc` | `FEATURE_OGC` | **off** | OGC API Features: the `/ogc/{path}` routes. See [publishing OGC collections](../guides/publishing-ogc-collections.md) |
+| `ogc` | `FEATURE_OGC` | **off** | OGC API Features: the OGC section of the web app, the `/ogc-services` routes and the `/ogc/{path}` routes. See [publishing an OGC service](../guides/publishing-ogc-collections.md) and the [OGC reference](ogc-api-features.md) |
 
 A route behind a flag that is off answers `404 Not Found`. This is the same
 answer as for a route that does not exist.
 
-## Why five flags default off
+## Why some flags default off
 
-Five flags are off by default, for these reasons.
+The table above gives the default of each flag. These are the reasons for each
+flag that is off in the code.
 
 **`etl` and `playgroundEtl`.** Both ETL surfaces accept arbitrary DuckDB SQL.
 This SQL can read the host filesystem. With the `httpfs` extension loaded, it
@@ -88,6 +89,10 @@ must not give an author a way to write such a document. See the section below.
 
 **`ruleAggregates`.** Off for the same reason as `ruleTuples`: `GROUP` is not
 yet in SPARQL-RL.
+
+**`ogc`.** The OGC API Features routes serve pinned query versions to map
+clients, and their metadata routes are public. A deployment turns them on by a
+decision. See [publishing an OGC service](../guides/publishing-ogc-collections.md).
 
 `rulesAllowInvalidSave` is off because a person should save a document that does
 not parse only by an explicit choice. It is on in the rules-conformance recipe,

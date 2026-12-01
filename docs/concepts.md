@@ -181,6 +181,18 @@ what a script calculates. To use the default, a caller reads
 `GET /…/:id/browser-defaults` and sends it. See
 [browser defaults](proposals/browser-defaults.md).
 
+The web app also remembers some choices in this browser only (`localStorage`).
+The server does not store them, so another browser or user does not see them:
+
+| Remembered | For each | Effect when you return |
+| --- | --- | --- |
+| Run-bar backend | query, saved or scratch | The query opens on the backend you last picked. A scratch query's pick moves to the query when you save it |
+| Inputs-tab data graph | rule set | The rule set opens on the graph you last picked, at the graph's current version. A draft in this browser comes first, and the browser default comes after |
+| Side-panel tab | rail (queries, rule sets) | The tab you last opened |
+
+An API client gets none of these. It names its backend, data graph and inputs
+in each call.
+
 ## QueryGroup
 
 A **QueryGroup** is a directed acyclic graph of execution steps. The web app

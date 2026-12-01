@@ -1,18 +1,15 @@
 # A worked REST example: pinned query versions and ETL output
 
-Each request body below is a request body that an executable test sends. The test
-(`packages/api/test/integration/rest-example-walkthrough.test.ts`) reads **this file**, takes the
-JSON blocks by the `<!-- example: name -->` marker above each one, and posts them to an API
-instance built by `configureApp`. This is the same server that `packages/api/src/index.ts` starts,
-with its routes, its validation and an in-process store. If an example here stops matching what
-the API accepts, the test fails.
+This walkthrough creates a graph of people, saves a query with a `city`
+parameter, and runs it for Perth. The result contains Alice and Cara. It then
+runs an ETL job and downloads the RDF that the job writes.
 
 Two conventions in the JSON blocks:
 
 - `{{likeThis}}` is an id from an earlier response. The API makes entity ids. A client stores the
-  id it receives and uses it in the next call. The test puts in the real value.
+  id it receives and uses it in the next call.
 - Blocks marked **rejected** show a request to avoid, with the status and message that the API
-  returns.
+  returns. Each one is next to the accepted form of the same request.
 
 Related pages:
 
@@ -23,10 +20,22 @@ Related pages:
 
 ---
 
-## Settings for this walkthrough
+## Start a server and set its address
 
-The walkthrough uses queries, backends, data graphs and ETL, so their flags are on. The library is
-stored on local disk, and ETL output goes to a directory that the process can write to:
+Start sqlib in one of these two ways, and set `SQLIB` to the address it serves:
+
+| How you start it | API address |
+| --- | --- |
+| `just` in a checkout ([running and configuring](running-and-configuring.md)) | `http://localhost:3005` |
+| `docker run -p 127.0.0.1:3000:3000 …` ([deploying](deploying.md#running-the-image)) | `http://localhost:3000` |
+
+```bash
+export SQLIB=http://localhost:3005
+```
+
+Both ways turn on every feature flag, so the walkthrough needs no other setting.
+A server with the code defaults needs these settings. ETL is off in the code
+defaults, and its output goes to a directory that the process can write to:
 
 ```bash
 FEATURE_QUERIES=true
@@ -55,13 +64,7 @@ lifetime for access tokens (60 to 90 minutes on Entra ID). After that, copy a ne
 
 ## 1. Create a library
 
-Each entity belongs to a library.
-
-```bash
-curl -sS -X POST http://localhost:3000/libraries \
-  -H 'Content-Type: application/json' \
-  -d @create-library.json
-```
+Each entity belongs to a library. Save this body as `create-library.json`:
 
 <!-- example: createLibrary -->
 ```json
@@ -71,7 +74,18 @@ curl -sS -X POST http://localhost:3000/libraries \
 }
 ```
 
+Send it:
+
+```bash
+curl -sS -X POST "$SQLIB/libraries" \
+  -H 'Content-Type: application/json' \
+  -d @create-library.json
+```
+
 `201`, with `id`: a `urn:sqlib:library:…`. Keep it. Each step below uses it.
+
+Each later step names its route and gives its body. Send each body in the same way: save it to a
+file, put in the ids from earlier responses, and `POST` it to `$SQLIB` and the route.
 
 ## 2. Add data to query
 
@@ -164,7 +178,12 @@ the caller sets it.
 
 `targetId` names what to execute. With the **query** id, execution uses the current version of the
 query. Use this to run the latest saved query. With the **version** id, the version is pinned. Use
-this for a client that must get the same result each time.
+the query-version IRI to run the same saved SPARQL after the query is edited.
+
+A pin fixes the SPARQL text. It does not fix the data. The backend of this example follows the
+current version of its data graph, so a new data-graph version can change the rows. For the
+conditions under which a pinned run gives a repeatable response, see
+[HTTP caching of pinned runs](../explanation/storage-and-caching.md#http-caching-of-pinned-runs).
 
 <!-- example: executePinnedVersion -->
 ```json
@@ -345,7 +364,7 @@ Eight rows in three chunks. Chunks are by row count, so the last chunk has the r
 because a large source makes more RDF than a response can carry. Download it separately:
 
 ```bash
-curl -sS http://localhost:3000/etl-jobs/executions/{{executionId}}/output
+curl -sS "$SQLIB/etl-jobs/executions/{{executionId}}/output"
 ```
 
 `200 application/n-quads`, 24 triples: three for each person, as the CONSTRUCT declares.
@@ -362,6 +381,18 @@ A run that fails leaves no file, and `GET …/output` returns 404 for it.
 the location of the output.
 
 ---
+
+## How this page is tested
+
+Each request body on this page is a body that an executable test sends. The test
+(`packages/api/test/integration/rest-example-walkthrough.test.ts`) reads **this file**, takes the
+JSON blocks by the `<!-- example: name -->` marker above each one, and posts them to an API
+instance built by `configureApp`. This is the same server that `packages/api/src/index.ts` starts,
+with its routes, its validation and an in-process store. The test puts in the real value of each
+`{{likeThis}}` id. If an example here stops matching what the API accepts, the test fails.
+
+The test injects each body into the server directly. It does not run the `curl` commands, so it
+does not check the address or the file names in them.
 
 ## Related
 
