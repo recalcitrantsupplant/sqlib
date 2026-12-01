@@ -14,7 +14,7 @@ const seeds = new Map();
 export async function initSqlite({ opfs = true, wasmUrl } = {}) {
   if (sqlite3) return { persistent: !!pool };
   sqlite3 = await sqlite3InitModule(wasmUrl ? { locateFile: () => wasmUrl } : {});
-  if (opfs && typeof sqlite3.installOpfsSAHPoolVfs === 'function') {
+  if (opfs && typeof sqlite3.installOpfsSAHPoolVfs === 'function' && await holdStoreLock()) {
     try {
       pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'sqlib', directory: '/sqlib' });
     } catch {
@@ -22,6 +22,28 @@ export async function initSqlite({ opfs = true, wasmUrl } = {}) {
     }
   }
   return { persistent: !!pool };
+}
+
+/**
+ * The opfs-sahpool VFS opens every file of its directory exclusively, so only
+ * one Worker of the origin can hold it. A second tab that tries anyway gets
+ * NoModificationAllowedError, and sqlite-wasm logs two errors before it gives
+ * up. The Worker that holds the store holds a Web Lock until it ends. Another
+ * Worker waits up to LOCK_WAIT_MS for it, which covers a reload or a restart
+ * while the old Worker stops, and then runs with the library in memory.
+ */
+const LOCK_NAME = 'sqlib-opfs-store';
+const LOCK_WAIT_MS = 2000;
+
+async function holdStoreLock() {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return true;
+  return new Promise(resolve => {
+    locks.request(LOCK_NAME, { signal: AbortSignal.timeout(LOCK_WAIT_MS) }, () => {
+      resolve(true);
+      return new Promise(() => {});
+    }).catch(() => resolve(false));
+  });
 }
 
 /** Seed `file` from `bytes` when it is opened and does not exist yet. */

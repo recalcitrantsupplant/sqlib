@@ -118,7 +118,7 @@ export async function registerApplicationRoutes(
     const sparqlRoutes = (await import('../routes/sparql.js')).default;
     await fastifyApp.register(sparqlRoutes, { prefix: '' });
   } else {
-    fastifyApp.log.warn('Queries feature disabled; /queries, /execute, /sparql and /detect-* routes not registered.');
+    fastifyApp.log.info('Queries feature disabled; /queries, /execute, /sparql and /detect-* routes not registered.');
   }
 
   // At the root. `/detect-*` is registered only under queries (the plugin
@@ -134,7 +134,7 @@ export async function registerApplicationRoutes(
     const ruleSetRoutes = (await import('../routes/rule-sets.js')).default;
     await fastifyApp.register(ruleSetRoutes, { prefix: '/rule-sets' });
   } else {
-    fastifyApp.log.warn('Rules feature disabled; /rules, /data-blocks, and /rule-sets routes not registered.');
+    fastifyApp.log.info('Rules feature disabled; /rules, /data-blocks, and /rule-sets routes not registered.');
   }
 
   // The plugin registers each playground route under its own flag.
@@ -145,13 +145,13 @@ export async function registerApplicationRoutes(
   if (featureFlags.queryGroups) {
     await fastifyApp.register(queryGroupRoutes, { prefix: '/query-groups' });
   } else {
-    fastifyApp.log.warn('Query Groups feature disabled; /query-groups routes not registered.');
+    fastifyApp.log.info('Query Groups feature disabled; /query-groups routes not registered.');
   }
 
   if (featureFlags.benchmarks) {
     await fastifyApp.register(benchmarkRoutes, { prefix: '/benchmark-experiments' });
   } else {
-    fastifyApp.log.warn('Benchmarks feature disabled; /benchmark-experiments routes not registered.');
+    fastifyApp.log.info('Benchmarks feature disabled; /benchmark-experiments routes not registered.');
   }
 
   // Tests are not a rules feature: a test of a query is the same entity as a
@@ -190,7 +190,7 @@ export async function registerApplicationRoutes(
       );
     }
   } else {
-    fastifyApp.log.warn('ETL feature disabled; /etl-jobs routes not registered.');
+    fastifyApp.log.info('ETL feature disabled; /etl-jobs routes not registered.');
   }
 
   if (featureFlags.assistant) {
