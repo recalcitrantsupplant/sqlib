@@ -392,7 +392,7 @@ From the npm fields:
 
 | Field | Goes to |
 | --- | --- |
-| `version` | `dct:hasVersion`, `doap:revision`: the release that the run tested |
+| `version` | `dct:hasVersion`, `doap:revision`: the release that the run tested. release-please sets it on each release, through `extra-files` in `.release-please-config.json`. `test/config/releaseVersion.test.ts` checks that it matches `.release-please-manifest.json`. |
 | `description` | `doap:description` |
 | `homepage` | `doap:homepage` |
 | `repository` | `doap:repository`, with the npm prefixes `git+` and `git://` normalised |

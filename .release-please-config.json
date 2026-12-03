@@ -8,7 +8,14 @@
   "packages": {
     ".": {
       "package-name": "sqlib",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "packages/api/package.json",
+          "jsonpath": "$.version"
+        }
+      ]
     },
     "dotnet": {
       "package-name": "SparqlQueryLib.Runtime",
