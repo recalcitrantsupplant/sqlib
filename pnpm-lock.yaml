@@ -248,6 +248,9 @@ importers:
       ai:
         specifier: ^7.0.183
         version: 7.0.185(zod@4.6.7)
+      google-auth-library:
+        specifier: ^11.3.4
+        version: 11.3.4
 
   packages/cli:
     dependencies:

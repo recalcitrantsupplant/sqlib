@@ -129,21 +129,29 @@ async function azureStore(location: ReplicaLocation, settings: ReplicaSettings):
  * the Node SDK takes the variable as the whole base URL. So the host is given
  * as `apiEndpoint` instead, with the variable hidden while the client is made,
  * and put back at once for Litestream.
+ *
+ * Since `@google-cloud/storage` 9, every request goes through the auth client
+ * and first resolves a project id, also on a custom endpoint. An emulator has
+ * no credentials, so the client gets a pass-through auth client and a project
+ * id (`GOOGLE_CLOUD_PROJECT`, else `emulator`).
  */
-function gcsClient<T>(Storage: new (options?: { apiEndpoint?: string }) => T): T {
+async function gcsClient(): Promise<import('@google-cloud/storage').Storage> {
+  const { Storage } = await load('@google-cloud/storage', () => import('@google-cloud/storage'));
   const emulator = process.env.STORAGE_EMULATOR_HOST;
-  if (!emulator || /\/storage\/v1\/?$/.test(emulator)) return new Storage();
+  if (!emulator) return new Storage();
+  const { PassThroughClient } = await load('google-auth-library', () => import('google-auth-library'));
+  const offline = { authClient: new PassThroughClient(), projectId: process.env.GOOGLE_CLOUD_PROJECT || 'emulator' };
+  if (/\/storage\/v1\/?$/.test(emulator)) return new Storage(offline);
   delete process.env.STORAGE_EMULATOR_HOST;
   try {
-    return new Storage({ apiEndpoint: emulator.includes('://') ? emulator : `http://${emulator}` });
+    return new Storage({ ...offline, apiEndpoint: emulator.includes('://') ? emulator : `http://${emulator}` });
   } finally {
     process.env.STORAGE_EMULATOR_HOST = emulator;
   }
 }
 
 async function gcsStore(location: ReplicaLocation): Promise<LeaseObjectStore> {
-  const gcs = await load('@google-cloud/storage', () => import('@google-cloud/storage'));
-  const storage = gcsClient(gcs.Storage);
+  const storage = await gcsClient();
   const name = leaseKeyFor(location);
   const file = storage.bucket(location.bucket).file(name);
 
