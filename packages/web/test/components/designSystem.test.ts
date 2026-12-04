@@ -606,7 +606,6 @@ describe('SectionLabel adoption', () => {
     'components/rules/SrlDiffPane.vue: .tag': 'a tag pill',
     'components/shared/ExpandButton.vue: .expand-button-text':
       'a control’s own text: tracking and case, no type of its own — the -button exemption the note guard draws',
-    'pages/examples/index.vue: .badge': 'a badge on the examples index',
   };
 
   it('every hand-written uppercase label is converted or recorded as residue', () => {
@@ -1791,7 +1790,6 @@ describe('StatusBadge adoption', () => {
      * those blocks were re-stating in rgba.
      */
     'components/query-work-area/ArgumentSetSwitcher.vue: .state-badge': 'uppercase with tracking, and no border: the pill-shaped label shape',
-    'pages/examples/index.vue: .badge': 'uppercase with tracking, and no border — the same shape as .state-badge',
 
     /*
      * The same shape question in the other files. The tint is no longer the

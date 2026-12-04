@@ -5,8 +5,7 @@ well-formedness checker, stratifier and SPARQL compiler are in `packages/srl`.
 
 This page documents what the parser accepts and what each stage reports. For
 writing and running rules, see
-[rules and SRL](../guides/rules-and-srl.md); for a worked set, see
-[the Sudoku solver](../examples/sudoku-solver-ruleset.md).
+[rules and SRL](../guides/rules-and-srl.md).
 
 The parser is built on the Traqula SPARQL 1.2 parser. The leaves of a rule
 (terms, triple patterns and expressions) are therefore SPARQL 1.2. This parser
