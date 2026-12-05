@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.1](https://github.com/recalcitrantsupplant/sqlib/compare/v0.4.0...v0.4.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **api:** state the release version in EARL reports ([#303](https://github.com/recalcitrantsupplant/sqlib/issues/303)) ([28b4937](https://github.com/recalcitrantsupplant/sqlib/commit/28b493785eac995533a9de52f1be2a34948bd990))
+* **deps:** override tar to 8.1.0 so the audit passes ([#304](https://github.com/recalcitrantsupplant/sqlib/issues/304)) ([abbc7cd](https://github.com/recalcitrantsupplant/sqlib/commit/abbc7cd62f329ad2126340bc1809e8afcc0c7e8d))
+* **replication:** let the GCS lease client reach an emulator without credentials ([#305](https://github.com/recalcitrantsupplant/sqlib/issues/305)) ([dbc0641](https://github.com/recalcitrantsupplant/sqlib/commit/dbc06413aaa472323a4c102f54af47795b9e8ef9))
+
 ## [0.4.0](https://github.com/recalcitrantsupplant/sqlib/compare/v0.3.0...v0.4.0) (2026-12-01)
 
 
