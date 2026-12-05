@@ -19,3 +19,8 @@ overrides:
   # GHSA-g3hv-75wg-m249: minimatch 7 to 11.0.0. It reaches us through the lint
   # tooling (typescript-eslint). Remove when it requires >=11.0.1.
   'minimatch@>=7.0.0 <11.0.1': ^11.0.9
+  # GHSA-9hmx-4f52-v64x and 17 other tar advisories: tar before 8.0.2. It
+  # reaches us through the web build (nuxt > nitropack > @vercel/nft >
+  # @mapbox/node-pre-gyp). nft calls only `find` of node-pre-gyp, which does
+  # not use tar. Remove when node-pre-gyp requires >=8.0.2 (2.0.3 has ^7.4.0).
+  'tar@<8.0.2': ^8.1.0
