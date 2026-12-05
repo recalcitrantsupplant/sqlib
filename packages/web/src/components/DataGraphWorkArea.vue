@@ -261,6 +261,10 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
+import { usePageTools, useScreenReport } from '../composables/usePageTools';
+import { editorTools } from '../lib/webmcp/editorTools';
+import { PageToolError } from '../lib/webmcp/pageTools';
+import { boundedText } from '../lib/webmcp/results';
 import { GitCompare, Upload, WandSparkles } from '@lucide/vue';
 import { formatCode } from '@/lib/codeLanguage';
 import QueryDiffPane from './query-work-area/QueryDiffPane.vue';
@@ -290,7 +294,7 @@ import { useEntityDraft } from '@/composables/useEntityDraft';
 import type { DataGraphVersion } from '@/composables/useApiClient';
 import { NO_STAMPS, stampsOf, type EntityStamps } from '@/lib/entityStamps';
 import { useServerLimits } from '@/composables/useServerLimits';
-import type { DataGraphFormat } from '@/types/data-graphs';
+import { DATA_GRAPH_FORMATS, type DataGraphFormat } from '@/types/data-graphs';
 import { useRecordPane } from '@/composables/useRecordPane';
 
 /** Tells the workspace when the open record has loaded, so it can lift its placeholder. */
@@ -970,6 +974,74 @@ async function save() {
     isSaving.value = false;
   }
 }
+
+/*
+ * The data graph's page tools, for an agent in this browser (WebMCP). See
+ * docs/design/webmcp.md.
+ */
+usePageTools([
+  ...editorTools({
+    area: 'dataGraph',
+    noun: 'data graph',
+    language: 'RDF',
+    getText: () => contentString.value,
+    setText: (text) => { contentString.value = text; },
+    details: {
+      getName: () => graphName.value,
+      setName: (name) => { graphName.value = name; },
+      getDescription: () => description.value,
+      setDescription: (value) => { description.value = value; },
+    },
+    save: {
+      start: async () => {
+        await save();
+        if (saveError.value) throw new PageToolError(saveError.value);
+      },
+      canSave: () => canSave.value && !isSaving.value,
+      needsName: () => !graphName.value.trim(),
+    },
+    discard: {
+      start: discardDraft,
+      hasDraft: () => !isScratch.value && editCount.value > 0,
+    },
+    targets: {
+      editor: '.cm-editor',
+      save: '[data-testid="save"]',
+      name: '[data-testid="details-name"]',
+      discard: '[data-testid="discard-draft"]',
+    },
+  }),
+  {
+    name: 'dataGraph.setFormat',
+    title: 'Choose RDF format',
+    description: `Set the RDF format of the open data graph's text: ${DATA_GRAPH_FORMATS.map((format) => format.value).join(', ')}.`,
+    inputSchema: {
+      type: 'object',
+      properties: { format: { type: 'string', enum: DATA_GRAPH_FORMATS.map((format) => format.value) } },
+      required: ['format'],
+      additionalProperties: false,
+    },
+    target: () => '[data-testid="data-graph-content-format"]',
+    execute: (input) => {
+      contentFormat.value = input.format as DataGraphFormat;
+      return { ok: true };
+    },
+  },
+]);
+
+useScreenReport(() => ({
+  kind: 'dataGraph',
+  id: graphId.value,
+  name: graphName.value,
+  description: description.value || null,
+  state: isScratch.value ? 'scratch' : (editCount.value > 0 ? 'draft' : 'saved'),
+  version: currentVersionNumber.value ?? null,
+  format: contentFormat.value,
+  text: boundedText(contentString.value)?.text ?? null,
+  textTruncated: boundedText(contentString.value)?.truncated ?? false,
+  canSave: canSave.value,
+  lastError: saveError.value,
+}));
 
 async function removeGraph() {
   if (!graphId.value) return;

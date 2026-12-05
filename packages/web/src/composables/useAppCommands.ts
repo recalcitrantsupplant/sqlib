@@ -14,6 +14,7 @@ import { useActiveLibrary } from './useActiveLibrary';
 import { useCommandPalette } from './useCommandPalette';
 import { useCommand, useCommandProvider, type Command } from './useCommandRegistry';
 import { useFeatureFlags } from './useFeatureFlags';
+import { useAgentHighlight } from './useAgentHighlight';
 import { useQueriesStore } from './useQueriesStore';
 import { useQueryGroupsStore } from './useQueryGroupsStore';
 import { useSidebarCollapse } from './useSidebarCollapse';
@@ -68,6 +69,7 @@ export function useAppCommands(): void {
   const route = useRoute();
   const router = useRouter();
   const { isEnabled } = useFeatureFlags();
+  const agentHighlight = useAgentHighlight();
   const { activeLibraryId } = useActiveLibrary();
   const { togglePalette, toggleCheatSheet } = useCommandPalette();
   const { preference, isDark, setTheme } = useTheme();
@@ -156,6 +158,14 @@ export function useAppCommands(): void {
         const content = document.querySelector<HTMLElement>('main .cm-editor .cm-content');
         content?.focus();
       },
+    },
+    {
+      id: 'view.agentHighlight',
+      title: 'Toggle agent highlight',
+      group: 'View',
+      keywords: 'webmcp agent ring show actions',
+      when: () => isEnabled('webmcp'),
+      run: () => agentHighlight.toggle(),
     },
     {
       id: 'view.theme',

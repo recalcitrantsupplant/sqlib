@@ -1,4 +1,4 @@
-export const FEATURE_FLAG_KEYS = ['notebook', 'queries', 'queryGroups', 'rulesSuite', 'benchmarks', 'tests', 'dataGraphs', 'tupleSets', 'argumentSets', 'mcp', 'etl', 'backends', 'settings', 'rulesAllowInvalidSave', 'ruleTuples', 'ruleAggregates', 'playgroundQueries', 'playgroundRules', 'playgroundEtl', 'assistant', 'ogc'] as const;
+export const FEATURE_FLAG_KEYS = ['notebook', 'queries', 'queryGroups', 'rulesSuite', 'benchmarks', 'tests', 'dataGraphs', 'tupleSets', 'argumentSets', 'mcp', 'etl', 'backends', 'settings', 'rulesAllowInvalidSave', 'ruleTuples', 'ruleAggregates', 'playgroundQueries', 'playgroundRules', 'playgroundEtl', 'assistant', 'ogc', 'webmcp'] as const;
 
 export type FeatureFlagKey = typeof FEATURE_FLAG_KEYS[number];
 
@@ -26,6 +26,7 @@ export const FEATURE_FLAG_ENV_VARS: Record<FeatureFlagKey, string> = {
   playgroundEtl: 'FEATURE_PLAYGROUND_ETL',
   assistant: 'FEATURE_ASSISTANT',
   ogc: 'FEATURE_OGC',
+  webmcp: 'FEATURE_WEBMCP',
 };
 
 const FALSE_LITERALS = new Set(['0', 'false', 'off', 'no', 'disabled']);
@@ -148,6 +149,13 @@ export function buildFeatureFlags(
      * See `docs/proposals/ogc-api-features.md`.
      */
     ogc: false,
+    /*
+     * Off unless asked for. With it on, the web app offers page tools to an
+     * agent in the same browser (WebMCP), and the agent acts as the person who
+     * is signed in. A deployment opts in to that. Browser only: no API route
+     * depends on it. See `docs/design/webmcp.md`.
+     */
+    webmcp: false,
   },
 ): FeatureFlags {
   const flags: FeatureFlags = {
@@ -172,6 +180,7 @@ export function buildFeatureFlags(
     playgroundEtl: coerceFeatureFlagValue(env[FEATURE_FLAG_ENV_VARS.playgroundEtl], defaults.playgroundEtl),
     assistant: coerceFeatureFlagValue(env[FEATURE_FLAG_ENV_VARS.assistant], defaults.assistant),
     ogc: coerceFeatureFlagValue(env[FEATURE_FLAG_ENV_VARS.ogc], defaults.ogc),
+    webmcp: coerceFeatureFlagValue(env[FEATURE_FLAG_ENV_VARS.webmcp], defaults.webmcp),
   };
 
   return {
@@ -203,5 +212,6 @@ export function featureFlagLabels(): Record<FeatureFlagKey, string> {
     playgroundEtl: 'Playground: ETL',
     assistant: 'Build assistant (in-app)',
     ogc: 'OGC API Features',
+    webmcp: 'Page tools for agents (WebMCP)',
   };
 }
