@@ -75,8 +75,6 @@ Each guide covers one task.
 
 ## Examples
 
-- [Example: a Sudoku solver as a rule set](examples/sudoku-solver-ruleset.md): a
-  rule set that solves a Sudoku by inference, from start to end.
 - [OGC API Features starter sets](examples/ogc/README.md): two starter sets of OGC service
   queries over five buildings, one for any SPARQL backend and one for Jena with
   a text index.
