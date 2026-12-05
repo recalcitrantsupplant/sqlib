@@ -293,7 +293,9 @@ run_store() {
 run_store_outage() {
   log "[s3] 8. the store goes away while sqlib writes, then comes back"
   use_store s3 "outage-$RANDOM"
-  start_server s3-e $PORT_A; wait_up $PORT_A "$SERVER_PID"
+  # A lease TTL longer than the outage. With the 4s TTL of the other steps, the
+  # lease expires while MinIO is down, and the server stops before it can sync.
+  start_server s3-e $PORT_A SQLIB_SQLITE_REPLICA_LEASE_TTL=20s; wait_up $PORT_A "$SERVER_PID"
   create_library $PORT_A s3-before
   sleep 2
   kill -9 "$MINIO_PID"
@@ -301,9 +303,10 @@ run_store_outage() {
   sleep 3
   start_minio
   sleep 5
+  kill -0 "$SERVER_PID" 2>/dev/null || fail "[s3] server stopped during the outage"
   kill_hard "$SERVER_PID"
   rm -rf "$WORK/s3-e"
-  sleep 6 # the dead holder's lease: TTL 4s plus 5s grace, counted from its last renewal
+  # The new instance waits for the dead holder's lease: TTL 20s plus 5s grace.
   start_server s3-e $PORT_A; wait_up $PORT_A "$SERVER_PID"
   has_library $PORT_A s3-during || fail "[s3] write made during the outage was not caught up"
   stop_clean "$SERVER_PID"
