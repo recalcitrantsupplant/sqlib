@@ -104,7 +104,7 @@
   "devDependencies": {
     "@duckdb/duckdb-wasm": "1.32.0",
     "@noble/hashes": "2.4.0",
-    "@playwright/test": "^1.65.0",
+    "@playwright/test": "^1.65.2",
     "@sparql-query-lib/runtime-oxigraph": "workspace:*",
     "@sqlite.org/sqlite-wasm": "3.54.1-build1",
     "@types/jsonld": "^1.5.15",
