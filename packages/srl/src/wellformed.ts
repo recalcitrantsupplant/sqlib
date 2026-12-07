@@ -24,6 +24,9 @@ import { aggregateInnerVars } from './aggregates/scope.js';
  *                      pattern is used again elsewhere in the rule, or a
  *                      `GROUP` pattern uses a variable bound before it that is
  *                      not a key (the spec's `inUse`, w3c/data-shapes#690).
+ *  - `blank-node-scope`: a blank node label is used in more than one triple
+ *                      pattern block (the spec's "localized blank nodes",
+ *                      w3c/data-shapes#1485).
  *
  * A `NOT { … }`'s own variables need not be bound outside it: they are
  * existentially quantified within the negated pattern (see W3C `wellformed-04`,
@@ -37,7 +40,7 @@ export type WellFormednessCategory =
   | 'use-before-bind'
   | 'aggregate-scope'
   | 'in-use'
-  | 'group-shadowing';
+  | 'blank-node-scope';
 
 /**
  * `error` makes the document ill-formed. `warning` and `info` mark a rule that
@@ -108,7 +111,7 @@ function checkRule(rule: SrlRule, ruleIndex: number, issues: WellFormednessIssue
   checkBindOrder(rule, report);
   checkAggregates(rule, (message) => report('aggregate-scope', message));
   checkInUse(rule, report);
-  checkGroupShadowing(rule, report);
+  checkBlankNodeScope(rule, report);
 
   // SET must not re-bind a variable already produced by the body.
   for (const target of setTargets) {
@@ -196,32 +199,57 @@ function patternOccurrences(items: SrlBodyItem[]): Occurrence[] {
 }
 
 /**
- * `group-shadowing`: a labelled blank node in a `GROUP` pattern with the label
- * of one used before the `GROUP`.
+ * `blank-node-scope`: the spec's "localized blank nodes" condition
+ * (w3c/data-shapes#1485). A blank node label may appear in only one triple
+ * pattern block.
  *
- * The pattern sees only its keys (w3c/data-shapes#1377), so the two are
- * separate blank nodes. A blank node cannot be listed after `BY`, so the rule
- * is legal, and probably not what was meant. The same case with a variable is
- * the `in-use` error (`checkInUse`).
+ * A block is a run of adjacent triple pattern elements. A `FILTER`, `SET`,
+ * `NOT` or `GROUP` ends it. The patterns inside a `NOT` or a `GROUP` form
+ * blocks of their own, at any depth (the spec's `tpBlocks`). A `TUPLE` counts
+ * as a triple pattern element. `[ … ]` and `( … )` never trigger the check,
+ * because the parser gives each a fresh `g_` label that
+ * `collectOccurrences` skips.
+ *
+ * The compiler maps each label to one variable for the whole body, so without
+ * this check `_:b :p ?s . NOT { _:b :r ?s }` would run as a correlated
+ * negation. The spec makes it ill-formed instead.
  */
-function checkGroupShadowing(rule: SrlRule, report: Report): void {
-  const boundBlanks = new Set<string>();
-  for (const item of rule.body) {
-    if (item.kind === 'aggregate') {
-      for (const occurrence of patternOccurrences(item.body)) {
-        if (!occurrence.blank || !boundBlanks.has(occurrence.name)) continue;
+function checkBlankNodeScope(rule: SrlRule, report: Report): void {
+  /** The block number where each label was first seen. */
+  const firstBlock = new Map<string, number>();
+  for (const [index, block] of tpBlocks(rule.body).entries()) {
+    for (const occurrence of patternOccurrences(block)) {
+      if (!occurrence.blank) continue;
+      const first = firstBlock.get(occurrence.name);
+      if (first === undefined) {
+        firstBlock.set(occurrence.name, index);
+      } else if (first !== index) {
         const label = occurrence.name.slice(2);
         report(
-          'group-shadowing',
-          `_:${label} here is a separate blank node from the _:${label} before this GROUP. `
-            + `Replace the label by a variable and list it after BY to use the same value.`,
+          'blank-node-scope',
+          `_:${label} is used in an earlier block of triple patterns. Use a variable, or a different label.`,
           occurrence.range,
-          'warning',
         );
       }
     }
-    for (const occurrence of patternOccurrences([item])) if (occurrence.blank) boundBlanks.add(occurrence.name);
   }
+}
+
+/** The triple pattern blocks of a body, in order, with those inside each `NOT` and `GROUP`. */
+function tpBlocks(items: SrlBodyItem[]): SrlBodyItem[][] {
+  const blocks: SrlBodyItem[][] = [];
+  let block: SrlBodyItem[] = [];
+  for (const item of items) {
+    if (item.kind === 'bgp' || item.kind === 'tuple') {
+      block.push(item);
+      continue;
+    }
+    if (block.length > 0) blocks.push(block);
+    block = [];
+    if (item.kind === 'not' || item.kind === 'aggregate') blocks.push(...tpBlocks(item.body));
+  }
+  if (block.length > 0) blocks.push(block);
+  return blocks;
 }
 
 /** Why a name is in use: where the rule used it without leaving it bound. */
