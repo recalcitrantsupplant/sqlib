@@ -415,6 +415,7 @@ import { useActiveLibrary } from '@/composables/useActiveLibrary';
 import { useScratchRecord } from '@/composables/useScratchRecord';
 import { useEntityDraft } from '@/composables/useEntityDraft';
 import { useCallableDrafts } from '@/composables/useCallableDrafts';
+import { useRecordPane } from '@/composables/useRecordPane';
 import { sectionPath } from '@/lib/sectionRoutes';
 import {
   OGC_SLOTS,
@@ -454,6 +455,7 @@ const emit = defineEmits<{
 }>();
 
 const store = useOgcServicesStore();
+const recordPane = useRecordPane();
 const apiClient = useApiClient();
 const draftsStore = useCallableDrafts();
 const { activeLibraryId } = useActiveLibrary();
@@ -1171,7 +1173,8 @@ async function load(id: string) {
 
 onMounted(() => {
   void loadChoices();
-  if (props.ogcServiceId) void load(props.ogcServiceId);
+  const id = props.ogcServiceId;
+  if (id) void recordPane.track(id, load(id));
 });
 
 watch(
@@ -1181,9 +1184,10 @@ watch(
     serviceId.value = next ?? null;
     saveError.value = null;
     if (next) {
-      void load(next);
+      void recordPane.track(next, load(next));
       return;
     }
+    recordPane.cancel();
     loadSequence += 1;
     clearRecord();
   },

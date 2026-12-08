@@ -16,6 +16,8 @@
  * id, because the browser mints those ids and two of them share no state worth
  * carrying across.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { WORK_AREAS, paneKey, workAreaPane } from '@/components/workspace/workAreas';
 import { SECTION_ITEM_TYPES } from '@/lib/sections';
@@ -54,5 +56,28 @@ describe('the work-area pane', () => {
     (pane.on['ruleset-deleted'] as (id?: string) => void)();
     (pane.on['ruleset-load-failed'] as () => void)();
     expect(calls).toEqual(['saved ruleSet urn:r2', 'deleted ruleSet null', 'failed ruleSet']);
+  });
+});
+
+/*
+ * The workspace covers the pane from a work area's mount until it reports its
+ * record loaded, and lifts the cover after 10 s when nothing reports. The OGC
+ * work area did not report, so a direct load of an OGC service showed the
+ * placeholder rows for 10 s after its record had loaded.
+ */
+const COMPONENTS = resolve(import.meta.dirname, '../src/components');
+
+describe('each work area', () => {
+  const source = readFileSync(resolve(COMPONENTS, 'workspace/workAreas.ts'), 'utf8');
+  const files = [...source.matchAll(/^import \w+ from '\.\.\/(\w+)\.vue';$/gm)].map((match) => match[1]!);
+
+  it('is imported once for each kind', () => {
+    expect(files).toHaveLength(KINDS.length);
+  });
+
+  it.each(files)('%s reports its record loaded to the pane', (file) => {
+    const text = readFileSync(resolve(COMPONENTS, `${file}.vue`), 'utf8');
+    expect(text).toContain('useRecordPane()');
+    expect(text).toMatch(/recordPane\.track\(/);
   });
 });
