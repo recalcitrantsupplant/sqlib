@@ -8,7 +8,7 @@ import { fastifyLoggerOptions } from './lib/log.js';
 import Fastify from 'fastify';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyCors from '@fastify/cors';
-import { serializerOpts, setupLazySerializer, setupValidator } from './lib/validator-setup.js';
+import { schemaController, serializerOpts, setupLazySerializer, setupValidator } from './lib/validator-setup.js';
 import { memoryCacheManager } from './lib/MemoryCacheManager.js';
 import { cacheMonitoringService } from './lib/CacheMonitoringService.js';
 import { oxigraphStoreManager } from './lib/OxigraphStoreManager.js';
@@ -50,6 +50,9 @@ const app = Fastify({
   // it fast-json-stringify logs `unknown format "iri" ignored` for every such
   // field and then skips it. See lib/validator-setup.ts.
   serializerOpts,
+  // The request validator for every encapsulation context, including a plugin
+  // that adds schemas of its own. See lib/validator-setup.ts.
+  schemaController,
   // `SQLIB_TRUST_PROXY`: off unless the operator turns it on. See config/publicUrl.ts.
   trustProxy: trustProxySetting(),
 });
