@@ -350,7 +350,12 @@ export default defineNuxtConfig({
       // hint, and would otherwise write a `config.json/` directory there.
       // The hint carries the base URL (`/demo/config.json` under
       // SITE_BASE=/demo/), so the rule matches any path that ends in it.
-      ignore: [/\/config\.json$/],
+      // Nuxt adds `/index.html` to a client-only app's routes, and `/` is
+      // prerendered too. Both write `index.html`, and the prerenderer runs
+      // them at once. The two shells differ in length (only `/` has the
+      // modulepreload links), so the shorter one could land over the longer
+      // one and leave its tail after `</html>` as page text. `/` is kept.
+      ignore: [/\/config\.json$/, /^\/index\.html$/],
     },
   },
   alias: {
