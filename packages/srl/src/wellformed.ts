@@ -24,6 +24,9 @@ import { aggregateInnerVars } from './aggregates/scope.js';
  *                      pattern is used again elsewhere in the rule, or a
  *                      `GROUP` pattern uses a variable bound before it that is
  *                      not a key (the spec's `inUse`, w3c/data-shapes#690).
+ *  - `blank-node-block`: a blank node label is used in more than one block of
+ *                      adjacent triple patterns in a rule body, at any depth
+ *                      (the spec's "In-use Blank Nodes").
  *
  * A `NOT { … }`'s own variables need not be bound outside it: they are
  * existentially quantified within the negated pattern (see W3C `wellformed-04`,
@@ -37,7 +40,7 @@ export type WellFormednessCategory =
   | 'use-before-bind'
   | 'aggregate-scope'
   | 'in-use'
-  | 'group-shadowing';
+  | 'blank-node-block';
 
 /**
  * `error` makes the document ill-formed. `warning` and `info` mark a rule that
@@ -108,7 +111,7 @@ function checkRule(rule: SrlRule, ruleIndex: number, issues: WellFormednessIssue
   checkBindOrder(rule, report);
   checkAggregates(rule, (message) => report('aggregate-scope', message));
   checkInUse(rule, report);
-  checkGroupShadowing(rule, report);
+  checkBlankNodeBlocks(rule, report);
 
   // SET must not re-bind a variable already produced by the body.
   for (const target of setTargets) {
@@ -196,32 +199,49 @@ function patternOccurrences(items: SrlBodyItem[]): Occurrence[] {
 }
 
 /**
- * `group-shadowing`: a labelled blank node in a `GROUP` pattern with the label
- * of one used before the `GROUP`.
+ * `blank-node-block`: the spec's condition on labelled blank nodes in a rule
+ * body (section "In-use Blank Nodes").
  *
- * The pattern sees only its keys (w3c/data-shapes#1377), so the two are
- * separate blank nodes. A blank node cannot be listed after `BY`, so the rule
- * is legal, and probably not what was meant. The same case with a variable is
- * the `in-use` error (`checkInUse`).
+ * A block is a run of adjacent triple patterns: one `bgp` item. A `FILTER`,
+ * `SET`, `NOT`, `GROUP` or `TUPLE` ends a block, and the pattern of a `NOT` or
+ * a `GROUP` has blocks of its own. A label may occur in one block of a rule
+ * only, as a SPARQL blank node label may occur in one basic graph pattern.
+ * `[]` and `( … )` mint labels that no other term can name, so they never
+ * collide.
  */
-function checkGroupShadowing(rule: SrlRule, report: Report): void {
-  const boundBlanks = new Set<string>();
-  for (const item of rule.body) {
-    if (item.kind === 'aggregate') {
-      for (const occurrence of patternOccurrences(item.body)) {
-        if (!occurrence.blank || !boundBlanks.has(occurrence.name)) continue;
-        const label = occurrence.name.slice(2);
-        report(
-          'group-shadowing',
-          `_:${label} here is a separate blank node from the _:${label} before this GROUP. `
-            + `Replace the label by a variable and list it after BY to use the same value.`,
-          occurrence.range,
-          'warning',
-        );
+function checkBlankNodeBlocks(rule: SrlRule, report: Report): void {
+  const blockOf = new Map<string, number>();
+  let block = 0;
+  const visit = (items: SrlBodyItem[]): void => {
+    for (const item of items) {
+      if (item.kind === 'not' || item.kind === 'aggregate') {
+        visit(item.body);
+        continue;
+      }
+      if (item.kind !== 'bgp') continue;
+      block += 1;
+      const occurrences: Occurrence[] = [];
+      collectOccurrences(item.triples, occurrences);
+      const reported = new Set<string>();
+      for (const occurrence of occurrences) {
+        if (!occurrence.blank) continue;
+        const first = blockOf.get(occurrence.name);
+        if (first === undefined) {
+          blockOf.set(occurrence.name, block);
+        } else if (first !== block && !reported.has(occurrence.name)) {
+          reported.add(occurrence.name);
+          const label = occurrence.name.slice(2);
+          report(
+            'blank-node-block',
+            `_:${label} is also used in an earlier block of triple patterns. `
+              + `A blank node label can be used in one block only. Use a variable to join the two.`,
+            occurrence.range,
+          );
+        }
       }
     }
-    for (const occurrence of patternOccurrences([item])) if (occurrence.blank) boundBlanks.add(occurrence.name);
-  }
+  };
+  visit(rule.body);
 }
 
 /** Why a name is in use: where the rule used it without leaving it bound. */

@@ -1,37 +1,32 @@
 W3C SPARQL-RL test suite — vendored snapshot
 Source: https://github.com/w3c/data-shapes/tree/gh-pages/shacl12-test-suite/tests/sparql-rl
-Branch: srl-impl-reports (not yet merged to gh-pages)
-Commit: 072521fe7526b2868002c2a83f121686a2b5bc67
+Branch: gh-pages
+Commit: 0c628d7b11793cf6faa4193b5f6263a0550bdd38
 Dirs:   syntax/ wellformed/ stratification/ eval/ eval2/ examples/
 
 How the snapshot was made: every directory above, README.md and
-manifest-sparql-rl.ttl were taken unchanged from srl-impl-reports at 072521fe.
-There is no local change. Refresh from gh-pages when that branch merges.
+manifest-sparql-rl.ttl were taken unchanged from gh-pages at 0c628d7b. There
+is no local change.
 
-What this refresh changed, relative to gh-pages at eacdef45:
+What this refresh changed, relative to srl-impl-reports at 072521fe:
 
-  072521fe branches from eacdef45 and changes only README.md and the seven
-  manifest headers. No test file and no entry changes.
+  The srl-impl-reports branch merged as 5d2382f4. On gh-pages since then:
 
-  Each manifest now names its entries with an absolute prefix,
-  PREFIX : <https://w3c.github.io/rdf-tests/sparql-rl/FOLDER/>, and sets
-  mf:assumedTestBase <https://w3c.github.io/rdf-tests/sparql-rl/>. The
-  criterion IRIs, and so earl:test in a conformance report, change:
+  acb7d338 adds 27 well-formedness entries for blank node labels:
+  wellformed-bnode-usage-01 .. -14 and -bad-01 .. -13. A label may occur in
+  one block of adjacent triple patterns only. A FILTER, SET, NOT or GROUP
+  ends a block, and the pattern of a NOT or a GROUP has its own blocks. This
+  is the specification's section "In-use Blank Nodes" (703cf31b).
 
-    syntax/ wellformed/ stratification/
-      .../rdf-tests/shacl/shacl12/syntax/manifest#test_1
-      -> https://w3c.github.io/rdf-tests/sparql-rl/syntax/test_1
-    eval/ eval2/ examples/
-      .../rdf-tests/shacl/shacl12/eval-basic-01
-      -> https://w3c.github.io/rdf-tests/sparql-rl/eval/eval-basic-01
+  sqlib accepted all 13 -bad- entries before it implemented the condition,
+  as the blank-node-block category of checkWellFormed
+  (packages/srl/src/wellformed.ts). That category replaces the
+  group-shadowing warning, whose case is now an error. Every entry passes.
 
-  The suite base in packages/api/package.json (earlReport.suiteBaseIri) is
-  https://w3c.github.io/rdf-tests/sparql-rl/ to match.
+  0c628d7b removes the unused :eval-assign-01 from eval2/manifest.ttl. The
+  manifest headers spell dct:license (was dct:licence).
 
-  README.md adds the pass criteria for each test type, and says where
-  implementation reports go: shacl12-test-suite/reports/sparql-rl/.
-
-  Entries: unchanged, 367 in all. Every entry passes.
+  Entries: wellformed 59 -> 86. 394 in all.
 
 What the refresh before that changed, relative to the previous pin, #1455 at
 335659b7:
@@ -124,7 +119,8 @@ What the refresh before those changed, relative to gh-pages at 9c863967:
   Entries: syntax 139 -> 212, wellformed 8 -> 33, stratification 10 -> 21,
   eval 35 -> 59; eval2 6 and examples 5 are unchanged. 336 in all.
 
-Previous pins, for reference: eacdef4528d66ee116f0ac9118d968c5717c7233
+Previous pins, for reference: 072521fe7526b2868002c2a83f121686a2b5bc67
+(srl-impl-reports), eacdef4528d66ee116f0ac9118d968c5717c7233
 (gh-pages), 335659b7c7a7eab2ff2122f979c434a2dbb14a05
 (#1455, branch inuse-tests), 752769264137d192b3d603075162819466c46690
 (gh-pages, after #1380 merged), 643cf6a7ce95e63457b7b293c1c22819af1cbb71
@@ -136,10 +132,8 @@ srl-tests, PR #1154 — where the evaluation tests were written), and before tha
 a46192d6cd85f3125678995dceaf8b8eee8efeba (gh-pages), which had no eval2/ and 27
 fewer eval/ files.
 
-Two upstream quirks a consistency check will flag, both pre-existing and both
-harmless: eval2/manifest.ttl defines :eval-assign-01 but does not list it in
-mf:entries and does not ship its files, and eval/manifest.ttl has
-:eval-bnodes-04 commented out. Neither harness reads either.
+One upstream quirk a consistency check will flag, pre-existing and harmless:
+eval/manifest.ttl has :eval-bnodes-04 commented out. Neither harness reads it.
 
 Two harnesses drive this one snapshot, because there are two questions.
 

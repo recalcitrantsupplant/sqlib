@@ -111,6 +111,7 @@ The parser checks these well-formedness conditions in
 | `use-before-bind` | a `FILTER` or `SET` uses a variable before it is bound |
 | `aggregate-scope` | a variable breaks the scope rules of `GROUP` |
 | `in-use` | a variable that is local to a `NOT` or a `GROUP` pattern is used again in the rule, or a `GROUP` pattern uses a variable that is bound before the `GROUP` and is not a key |
+| `blank-node-block` | a blank node label is used in more than one block of adjacent triple patterns in a rule body |
 
 A document can have correct syntax and still fail these conditions.
 
@@ -122,11 +123,11 @@ pattern in the same way. Inside the pattern, the variables bound before the
 `GROUP` that are not keys are in use. To use the same value, list the variable
 after `BY`. Otherwise, rename one of the two.
 
-One more check marks a rule that is legal but probably wrong:
-
-| Category | Severity | Marks |
-| --- | --- | --- |
-| `group-shadowing` | `warning` | A blank node label in a `GROUP` pattern is also used before the `GROUP`. The pattern sees only its keys, so the two blank nodes are separate. To use the same value, replace the label by a variable and list it after `BY`. |
+`blank-node-block` is the specification's section "In-use Blank Nodes". A block
+is a run of adjacent triple patterns. A `FILTER`, `SET`, `NOT`, `GROUP` or
+`TUPLE` ends a block, and the pattern of a `NOT` or a `GROUP` has its own blocks.
+A SPARQL blank node label is limited to one basic graph pattern in the same way.
+To join two blocks, use a variable.
 
 Only errors make a document ill-formed. Each issue has `from` and `to`, the
 range of the analysed text that it is about. The unit is UTF-16 code units: the
