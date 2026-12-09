@@ -7,8 +7,8 @@ import { aggregateInnerVars } from './aggregates/scope.js';
  *
  * Categories map to the W3C suite's well-formedness conditions:
  *  - `unbound-head`:   a head variable is not bound anywhere in the body.
- *  - `set-rebinds`:    `SET (?v := …)` targets a variable already bound by the
- *                      body (SRL forbids re-assignment).
+ *  - `set-rebinds`:    `SET (?v := …)` targets a variable that an element
+ *                      before it binds, or that another `SET` assigns.
  *  - `use-before-bind`: a `FILTER` / `SET` expression references a variable that
  *                      is not yet bound at that point in the body. SRL evaluates
  *                      a body sequentially (unlike SPARQL, where FILTER is scoped
@@ -110,16 +110,19 @@ function checkRule(rule: SrlRule, ruleIndex: number, issues: WellFormednessIssue
   checkInUse(rule, report);
   checkGroupShadowing(rule, report);
 
-  // SET must not re-bind a variable already produced by the body.
-  for (const target of setTargets) {
-    // bodyVars includes SET targets; a rebind is a target that also appears as a
-    // non-SET binding, or as a duplicate SET target.
+  // SET must not re-bind a variable that is in scope before it, and two SETs
+  // must not assign the same variable. A later element may use the SET
+  // target: the spec's condition is on `inScope(S, i-1, V0)` only (W3C
+  // `eval-assign-03` joins a later triple pattern on it).
+  rule.body.forEach((item, index) => {
+    if (item.kind !== 'set') return;
+    const target = setTargetOf(item);
     const occurrences = setTargets.filter((t) => t.name === target.name).length;
-    const boundElsewhere = varAppearsOutsideSet(rule.body, target.name);
-    if (boundElsewhere || occurrences > 1) {
+    const boundBefore = varAppearsOutsideSet(rule.body.slice(0, index), target.name);
+    if (boundBefore || occurrences > 1) {
       report('set-rebinds', `SET (?${target.name} := …) re-binds a variable already bound in the body`, target.range);
     }
-  }
+  });
 
   // Every head variable must be bound by the body.
   const head: Occurrence[] = [];

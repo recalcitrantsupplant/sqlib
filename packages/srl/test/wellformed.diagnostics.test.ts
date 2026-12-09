@@ -95,6 +95,11 @@ describe('group-shadowing', () => {
 describe('positions of the existing errors', () => {
   it('marks a SET target that re-binds', () => {
     expect(marked('?s :p ?n SET(?n := 1)', 'set-rebinds')).toEqual(['?n']);
+    expect(marked('SET(?n := 1) SET(?n := 2) ?s :p ?n', 'set-rebinds')).toEqual(['?n', '?n']);
+  });
+
+  it('accepts a triple pattern after a SET that uses its target (W3C eval-assign-03)', () => {
+    expect(marked('SET(?n := 1) ?s :p ?n', 'set-rebinds')).toEqual([]);
   });
 
   it('marks the variable a FILTER uses before it is bound', () => {

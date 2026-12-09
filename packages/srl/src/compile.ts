@@ -264,7 +264,8 @@ function compileAggregate(
   boundBefore: ReadonlySet<string>,
   context: CompileContext,
 ): string {
-  const keys = item.keys;
+  // `GROUP BY ?x ?x` parses, and SPARQL rejects a variable projected twice.
+  const keys = [...new Set(item.keys)];
   const index = context.aggregateIndex.n;
   context.aggregateIndex.n += 1;
 
@@ -349,7 +350,8 @@ function bnodesAsVariables(rule: SrlRule): SrlBodyItem[] {
   const nameFor = (label: string): string => {
     let name = names.get(label);
     if (name === undefined) {
-      name = `_bnode_${label}`;
+      // A label may hold `-` and `.`, which a variable name may not.
+      name = `_bnode_${label.replace(/[-.]/g, '_')}`;
       while (taken.has(name)) name = `_${name}`;
       taken.add(name);
       names.set(label, name);
