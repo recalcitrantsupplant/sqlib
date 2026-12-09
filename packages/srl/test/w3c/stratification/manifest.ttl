@@ -10,7 +10,7 @@ PREFIX srlt:   <http://www.w3.org/ns/sparql-rl-tests#>
 <>  rdf:type mf:Manifest ;
     mf:assumedTestBase <https://w3c.github.io/rdf-tests/sparql-rl/> ;
     rdfs:seeAlso <https://w3c.github.io/rdf-tests/> ;
-    dct:licence <https://www.w3.org/copyright/software-license-2023/> ;
+    dct:license <https://www.w3.org/copyright/software-license-2023/> ;
 
     rdfs:label "SPARQL-RL - Stratification" ;
     mf:entries (

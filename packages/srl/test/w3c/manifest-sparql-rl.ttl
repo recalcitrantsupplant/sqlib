@@ -10,7 +10,7 @@ PREFIX xsd:    <http://www.w3.org/2001/XMLSchema#>
     rdfs:label "SPARQL-RL tests" ;
     mf:assumedTestBase <https://w3c.github.io/rdf-tests/sparql-rl/> ;
     rdfs:seeAlso <https://w3c.github.io/rdf-tests/> ;
-    dct:licence <https://www.w3.org/copyright/software-license-2023/> ;
+    dct:license <https://www.w3.org/copyright/software-license-2023/> ;
     rdfs:comment """
       These test suites are a product of the W3C Data Shapes Working Group.
     """;
