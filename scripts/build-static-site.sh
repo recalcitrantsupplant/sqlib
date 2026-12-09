@@ -34,6 +34,17 @@ site_base="${SITE_BASE:-/}"
   cd "${root}/packages/web"
   NUXT_PUBLIC_API_BASE_URL=browser NUXT_APP_BASE_URL="${site_base}" pnpm exec nuxt generate
 )
+# Two prerendered routes that write one file at once leave the longer file's
+# tail after `</html>`, and the browser shows it as text. Stop on such a page.
+find "${root}/packages/web/.output/public" -name '*.html' -exec node -e '
+  for (const file of process.argv.slice(1)) {
+    const html = require("node:fs").readFileSync(file, "utf8").trimEnd();
+    if (!html.endsWith("</html>") || html.indexOf("</html>") !== html.length - 7) {
+      console.error(`build-static-site: ${file} has text after </html>`);
+      process.exitCode = 1;
+    }
+  }
+' {} +
 if [ "${out}" != "${root}/packages/web/.output/public" ]; then
   rm -rf "${out}"
   mkdir -p "${out}"

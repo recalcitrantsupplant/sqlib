@@ -88,22 +88,50 @@ export const serializerOpts = {
   },
 };
 
-/**
- * Sets up the AJV validator compiler with IRI format support
- */
-export function setupValidator(app: FastifyInstance): void {
-  const ajv = getOrCreateAjv();
+type ValidatorCompiler = (routeSchema: { schema: unknown }) => ReturnType<AjvInstance['compile']>;
 
-  app.setValidatorCompiler(({ schema }) => {
-    // Remove $schema and $id properties if present to avoid issues
-    // - $schema: AJV 2020 already knows how to handle draft-2020-12 schemas
-    // - $id: Prevents duplicate schema registration when same schema is used in multiple routes
+/**
+ * The compiler every request schema is validated with: the ajv above, with
+ * `$schema` and `$id` taken off the route schema first.
+ * - `$schema`: AJV 2020 already handles draft-2020-12 schemas.
+ * - `$id`: the same schema is used on several routes, and ajv refuses a second
+ *   registration of one id.
+ */
+function buildValidatorCompiler(): ValidatorCompiler {
+  const ajv = getOrCreateAjv();
+  return ({ schema }) => {
     if (schema && typeof schema === 'object') {
       const { $schema, $id, ...cleanSchema } = schema as Record<string, any>;
       return ajv.compile(cleanSchema);
     }
-    return ajv.compile(schema);
-  });
+    return ajv.compile(schema as object);
+  };
+}
+
+/**
+ * The `schemaController` the fastify instance must be constructed with.
+ *
+ * `app.setValidatorCompiler` alone does not reach every route. A plugin that
+ * calls `addSchema` gets a schema controller that rebuilds its compiler from
+ * the factory in the server options, and that factory is fastify's default
+ * ajv. The benchmark routes add their schemas that way, so their bodies were
+ * validated by a second ajv with other options and no `iri` format. That ajv
+ * keeps strict mode on, and it logged `strict mode: use allowUnionTypes ...`
+ * for the union type in the benchmark run `context` at every start. Giving the
+ * factory here makes every encapsulation context build this compiler.
+ */
+export const schemaController = {
+  compilersFactory: {
+    buildValidator: () => buildValidatorCompiler(),
+  },
+};
+
+/**
+ * Sets up the AJV validator compiler with IRI format support. A route
+ * registered in a plugin that calls `addSchema` needs `schemaController` too.
+ */
+export function setupValidator(app: FastifyInstance): void {
+  app.setValidatorCompiler(buildValidatorCompiler());
 }
 
 /**
