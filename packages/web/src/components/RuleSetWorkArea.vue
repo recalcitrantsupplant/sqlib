@@ -261,6 +261,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, shallowRef, watch } from 'vue';
 import { toast } from 'vue-sonner';
+import { usePageTools, useScreenReport } from '../composables/usePageTools';
+import { editorTools } from '../lib/webmcp/editorTools';
+import { boundedText, summarizeRuleRun } from '../lib/webmcp/results';
 import { formatCode, languageExtensionsFor } from '../lib/codeLanguage';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -1690,6 +1693,8 @@ function setTuplesEnabled(next: boolean) {
 // intentional any: executeRuleSet's schema-inferred result and the display
 // component's local ExecutionResults interface are independently defined.
 const executionResult = ref<any>(null);
+/** The last run error, for the page tools; the screen shows it as a toast. */
+const lastRunError = ref<string | null>(null);
 const executionTimestamp = ref<string | null>(null);
 /** What the shown run read, so a kept result still names its data. */
 const executionSource = ref<string | null>(null);
@@ -1856,11 +1861,71 @@ async function run() {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to run rule set';
     console.error('[RuleSetWorkArea] Failed to run rule set:', error);
+    lastRunError.value = message;
     toast.error(message);
   } finally {
     isExecuting.value = false;
   }
 }
+
+/*
+ * The rule set's page tools, for an agent in this browser (WebMCP). They call
+ * the same functions as the controls on this screen. See
+ * docs/design/webmcp.md.
+ */
+usePageTools(editorTools({
+  area: 'ruleSet',
+  noun: 'rule set',
+  language: 'SRL',
+  getText: () => srlDocument.value,
+  setText: applyEditedDocument,
+  details: {
+    getName: () => ruleSetName.value,
+    setName: (name) => { ruleSetName.value = name; },
+    getDescription: () => ruleSetDescription.value,
+    setDescription: (description) => { ruleSetDescription.value = description; },
+  },
+  run: {
+    start: async () => {
+      lastRunError.value = null;
+      await run();
+    },
+    result: () => summarizeRuleRun(executionResult.value),
+    error: () => lastRunError.value,
+    disabledReason: () => (isExecuting.value ? 'A run is already in progress' : runDisabledReason.value),
+  },
+  save: {
+    start: save,
+    canSave: () => canSave.value && !isSaving.value,
+    needsName: () => needsName.value,
+  },
+  discard: {
+    start: discardDraft,
+    hasDraft: () => !isScratch.value && editCount.value > 0,
+  },
+  targets: {
+    editor: '#rule-set-editor .cm-editor, .cm-editor',
+    run: '[data-testid="run-bar-run"]',
+    save: '[data-testid="save"]',
+    name: '[data-testid="details-name"]',
+    discard: '[data-testid="discard-draft"]',
+  },
+}));
+
+useScreenReport(() => ({
+  kind: 'ruleSet',
+  id: isScratch.value ? (props.scratchId ?? null) : (ruleSetIdValue.value || null),
+  name: ruleSetName.value,
+  description: ruleSetDescription.value || null,
+  state: isScratch.value ? 'scratch' : (editCount.value > 0 ? 'draft' : 'saved'),
+  version: currentVersionNumberForDisplay.value,
+  text: boundedText(srlDocument.value)?.text ?? null,
+  textTruncated: boundedText(srlDocument.value)?.truncated ?? false,
+  runBlocked: runDisabledReason.value,
+  canSave: canSave.value,
+  running: isExecuting.value,
+  lastError: lastRunError.value,
+}));
 
 /*
  * A rule set is a rule set whether or not it has been saved: the draft points
