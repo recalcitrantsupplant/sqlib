@@ -5,12 +5,11 @@ import { overrideCacheCoordinatorProvider } from '../../src/lib/CacheCoordinator
  * Blank nodes in a rule body behave like variables.
  *
  * The spec ("Treating blank nodes as variables", w3c/data-shapes#1308) replaces
- * each body blank node by a variable the rule does not use, with one variable
- * per blank node across the whole body — inside triple terms and `NOT`
- * included. SPARQL instead scopes a blank node label to one basic graph
- * pattern, so the literal translation of a body that shares a blank node with
- * a `NOT`, or uses one on both sides of a `SET`, does not even parse. The
- * compiler now does the replacement itself; these cases check the results.
+ * each body blank node by a variable the rule does not use, inside triple
+ * terms included. Since w3c/data-shapes#1485 a label may appear in only one
+ * triple pattern block, so a body cannot share a blank node with a `NOT` or
+ * use one on both sides of a `SET`: `checkWellFormed` rejects those rules as
+ * `blank-node-scope`. The cases below that need a shared node use a variable.
  */
 
 const hoisted = vi.hoisted(() => ({ entities: new Map<string, unknown>() }));
@@ -65,12 +64,12 @@ beforeEach(() => {
 const ex = (local: string) => `<http://example/${local}>`;
 
 describe('RuleSetExecutor — blank nodes in a rule body are variables', () => {
-  it('shares a blank node between the body and a NOT', async () => {
-    // `_:b` inside the NOT is the same variable as outside it, so the negation
-    // is per solution: :a's node has :q :c, :b's does not.
+  it('shares a variable between the body and a NOT', async () => {
+    // `?b` inside the NOT is bound outside it, so the negation is per
+    // solution: :a's node has :q :c, :b's does not.
     const result = await run(
       [],
-      [rule('r', 'RULE { ?x :p :o } WHERE { ?x :r _:b NOT { _:b :q :c } }')],
+      [rule('r', 'RULE { ?x :p :o } WHERE { ?x :r ?b NOT { ?b :q :c } }')],
       [
         `${ex('a')} ${ex('r')} ${ex('n1')} .`,
         `${ex('b')} ${ex('r')} ${ex('n2')} .`,
@@ -82,10 +81,10 @@ describe('RuleSetExecutor — blank nodes in a rule body are variables', () => {
     expect(triples(result.finalGraphNQuads)).toEqual([`${ex('b')} ${ex('p')} ${ex('o')} .`]);
   });
 
-  it('joins a blank node used on both sides of a SET', async () => {
+  it('joins a variable used on both sides of a SET', async () => {
     const result = await run(
       [],
-      [rule('r', 'RULE { ?x :p ?w } WHERE { ?x :r _:b SET(?z := 1) _:b :s ?w }')],
+      [rule('r', 'RULE { ?x :p ?w } WHERE { ?x :r ?b SET(?z := 1) ?b :s ?w }')],
       [
         `${ex('a')} ${ex('r')} ${ex('n1')} .`,
         `${ex('b')} ${ex('r')} ${ex('n2')} .`,

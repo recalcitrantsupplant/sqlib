@@ -4,7 +4,7 @@ import { checkWellFormed, parseRuleSet } from '../src/index.js';
 /*
  * Positions and severities of the diagnostics about a name that is reused:
  * the `in-use` error (the spec's inUse condition, w3c/data-shapes#690 and
- * #1455) and the `group-shadowing` warning for a blank node label. The table
+ * #1455) and the `blank-node-scope` error for a blank node label (#1485). The table
  * of GROUP cases is the one in docs/proposals/srl-diagnostics-with-positions.md;
  * every variable that table marked is an `in-use` error since #690.
  */
@@ -83,12 +83,21 @@ describe('in-use', () => {
   });
 });
 
-describe('group-shadowing', () => {
-  it('warns on a blank node label used before the GROUP and in its pattern', () => {
+describe('blank-node-scope', () => {
+  it('marks a label used before a GROUP and in its pattern', () => {
     const { text, issues } = analyse('_:b :knows ?s GROUP BY ?s { _:b :p ?v } [ ?n := COUNT(*) ]');
-    expect(issues.map((i) => [i.category, i.severity])).toEqual([['group-shadowing', 'warning']]);
+    expect(issues.map((i) => [i.category, i.severity])).toEqual([['blank-node-scope', 'error']]);
     expect(text.slice(issues[0].from, issues[0].to)).toBe('_:b');
-    expect(issues[0].message).toContain('Replace the label by a variable');
+    expect(issues[0].from).toBe(text.lastIndexOf('_:b'));
+  });
+
+  it('marks each later block once per use, and not the first block', () => {
+    const { issues } = analyse('_:b :p ?s FILTER(?s != :z) _:b :p2 ?n NOT { _:b :r ?s }');
+    expect(issues.map((i) => i.category)).toEqual(['blank-node-scope', 'blank-node-scope']);
+  });
+
+  it('accepts a label used twice in one block, and [] in two blocks', () => {
+    expect(analyse('_:b :p ?s . _:b :p2 ?n FILTER(?s != :z) [] :p3 ?s . ?s :p4 []').issues).toEqual([]);
   });
 });
 
