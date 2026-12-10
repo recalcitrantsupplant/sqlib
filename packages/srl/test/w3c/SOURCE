@@ -1,7 +1,7 @@
 W3C SPARQL-RL test suite — vendored snapshot
 Source: https://github.com/w3c/data-shapes/tree/gh-pages/shacl12-test-suite/tests/sparql-rl
 Branch: gh-pages
-Commit: 0c628d7b (2026-12-06)
+Commit: 0c628d7b11793cf6faa4193b5f6263a0550bdd38
 Dirs:   syntax/ wellformed/ stratification/ eval/ eval2/ examples/
 
 How the snapshot was made: every directory above, README.md and
