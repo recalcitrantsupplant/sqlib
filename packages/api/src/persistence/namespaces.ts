@@ -204,6 +204,7 @@ export const doap = createNamespace({
     "description",
     "shortdesc",
     "homepage",
+    "license",
     "repository",
     "download-page",
     "programming-language",

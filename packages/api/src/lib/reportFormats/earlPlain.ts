@@ -127,6 +127,9 @@ function subjectTriples(config: EarlReportConfig): SerialisedTriple[] {
   if (project.homepage) {
     triples.push({ subject: s, predicate: iri(doap.homepage), object: iri(project.homepage) });
   }
+  if (project.license) {
+    triples.push({ subject: s, predicate: iri(doap.license), object: iri(project.license) });
+  }
   if (project.repository) {
     triples.push({ subject: s, predicate: iri(doap.repository), object: iri(project.repository) });
   }

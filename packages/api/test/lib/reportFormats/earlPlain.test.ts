@@ -28,6 +28,7 @@ const SUBMISSION_MANIFEST: PackageManifest = {
   name: '@sparql-query-lib/api',
   version: '0.9.1',
   homepage: 'https://example.org/sqlib',
+  license: 'MIT',
   repository: { url: 'git+https://example.org/sqlib.git' },
   earlReport: {
     projectName: 'sqlib',
@@ -118,6 +119,7 @@ describe('the EARL conformance profile', () => {
     const store = parse(toPlainEarlTurtle(input()));
     expect(objectsOf(store, `${DOAP}name`)).toEqual(['sqlib']);
     expect(objectsOf(store, `${DOAP}homepage`)).toEqual(['https://example.org/sqlib']);
+    expect(objectsOf(store, `${DOAP}license`)).toEqual(['https://spdx.org/licenses/MIT']);
     expect(objectsOf(store, `${DOAP}repository`)).toEqual(['https://example.org/sqlib.git']);
     expect(objectsOf(store, `${DOAP}revision`)).toEqual(['0.9.1']);
   });
@@ -244,6 +246,11 @@ describe('the EARL report configuration', () => {
     expect(config.project.name).toBe('sqlib');
   });
 
+  it('gives no licence for an SPDX expression', () => {
+    const config = buildEarlReportConfig({ license: '(MIT OR Apache-2.0)' });
+    expect(config.project.license).toBeUndefined();
+  });
+
   it('gives the suite base a trailing slash, so a manifest path concatenates', () => {
     const config = buildEarlReportConfig({ earlReport: { suiteBaseIri: 'https://example.org/tests' } });
     expect(config.suiteBaseIri).toBe('https://example.org/tests/');
@@ -260,6 +267,7 @@ describe('the EARL report configuration', () => {
     expect(shipped.isPlaceholder).toBe(false);
     expect(shipped.project.iri).toMatch(/^https:\/\//);
     expect(shipped.project.homepage).toMatch(/^https:\/\//);
+    expect(shipped.project.license).toBe('https://spdx.org/licenses/MIT');
     expect(shipped.project.repository).toMatch(/^https:\/\//);
     expect(shipped.assertor.kind).toBe('Person');
     expect(shipped.assertor.iri).toMatch(/^https:\/\//);

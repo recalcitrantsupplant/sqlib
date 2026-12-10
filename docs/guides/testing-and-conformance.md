@@ -395,6 +395,7 @@ From the npm fields:
 | `version` | `dct:hasVersion`, `doap:revision`: the release that the run tested. release-please sets it on each release, through `extra-files` in `.release-please-config.json`. `test/config/releaseVersion.test.ts` checks that it matches `.release-please-manifest.json`. |
 | `description` | `doap:description` |
 | `homepage` | `doap:homepage` |
+| `license` | `doap:license`, as `https://spdx.org/licenses/<id>`. An SPDX expression, such as `(MIT OR Apache-2.0)`, gives no `doap:license`. |
 | `repository` | `doap:repository`, with the npm prefixes `git+` and `git://` normalised |
 | `author` | the assertor: `foaf:name` from the name, `earl:assertedBy` and `foaf:homepage` from the URL. The `Name <email> (url)` shorthand and the object form both work. |
 | `name` | `doap:name`, unless `earlReport.projectName` overrides it. It does, because the package is not the whole project |
