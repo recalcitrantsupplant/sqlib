@@ -306,6 +306,12 @@ describe('GROUP — stratification', () => {
 });
 
 describe('GROUP — compile', () => {
+  it('projects and groups by a repeated key once', () => {
+    const { program } = compile('RULE { ?x :n ?n } WHERE { GROUP BY ?x ?x { ?x :c ?y } [ ?n := COUNT(*) ] }');
+    expect(program).toMatch(/SELECT \?x \(COUNT/);
+    expect(program).toMatch(/GROUP BY \?x\n/);
+  });
+
   it('compiles to a grouped subquery that projects the keys and results, joined to the body', () => {
     const { program } = compile(CHILDREN);
     // A key with no solutions forms no group (w3c/data-shapes#1377), so the

@@ -36,6 +36,11 @@ describe('compileRule — body blank nodes become variables', () => {
     expect(where(program)).toMatch(/\?x :r \?_bnode_e_b/);
   });
 
+  it('makes a valid variable name from a label with - and .', () => {
+    const program = compile('RULE { ?x :p :o } WHERE { ?x :r _:v-1.a NOT { _:v-1.a :q :c } }');
+    expect(program.match(/\?_bnode_e_v_1_a\b/g)).toHaveLength(2);
+  });
+
   it('picks a name the rule does not use', () => {
     const program = compile('RULE { ?x :p ?_bnode_e_b } WHERE { ?x :r _:b ; :s ?_bnode_e_b }');
     expect(where(program)).toMatch(/\?x :r \?__bnode_e_b/);
