@@ -89,6 +89,7 @@ export interface PackageManifest {
   version?: string;
   description?: string;
   homepage?: string;
+  license?: string;
   repository?: string | { url?: string };
   author?: string | { name?: string; url?: string };
   earlReport?: EarlReportManifestBlock;
@@ -100,6 +101,8 @@ export interface EarlProjectConfig {
   name: string;
   description?: string;
   homepage?: string;
+  /** `doap:license`: the SPDX licence page for npm's `license` field. */
+  license?: string;
   /** The release the run was made against — `dct:hasVersion` / `doap:revision`. */
   version?: string;
   repository?: string;
@@ -148,6 +151,17 @@ function iriText(value: unknown): string | undefined {
   const trimmed = text(value);
   if (trimmed === undefined) return undefined;
   return /[<>"{}|\\^`\s]/.test(trimmed) ? undefined : trimmed;
+}
+
+/**
+ * npm's `license` as an SPDX licence IRI, or undefined.
+ *
+ * Only a single SPDX identifier maps to a page. An expression such as
+ * `(MIT OR Apache-2.0)` or `SEE LICENSE IN ...` gives no `doap:license`.
+ */
+function licenseIri(value: unknown): string | undefined {
+  const id = text(value);
+  return id !== undefined && /^[A-Za-z0-9.+-]+$/.test(id) ? `https://spdx.org/licenses/${id}` : undefined;
 }
 
 /** `repository` is a string or `{ type, url }`, and the url may be `git+https://…`. */
@@ -199,6 +213,7 @@ export function buildEarlReportConfig(manifest: PackageManifest = {}): EarlRepor
     name: text(block.projectName) ?? text(manifest.name) ?? 'sqlib',
     ...optional('description', text(block.projectDescription) ?? text(manifest.description)),
     ...optional('homepage', iriText(manifest.homepage)),
+    ...optional('license', licenseIri(manifest.license)),
     ...optional('version', text(manifest.version)),
     ...optional('repository', repositoryIri(manifest.repository)),
     ...optional('downloadPage', iriText(block.downloadPage)),
