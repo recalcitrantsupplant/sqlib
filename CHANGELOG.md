@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/recalcitrantsupplant/sqlib/compare/v0.5.0...v0.5.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **api:** give the release as a doap:Version node in the EARL report ([#323](https://github.com/recalcitrantsupplant/sqlib/issues/323)) ([9749475](https://github.com/recalcitrantsupplant/sqlib/commit/9749475d122889a0ee82a3ff6d876d420e1e0891))
+
 ## [0.5.0](https://github.com/recalcitrantsupplant/sqlib/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 
