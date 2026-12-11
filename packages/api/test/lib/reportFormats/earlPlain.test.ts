@@ -117,11 +117,20 @@ describe('the EARL conformance profile', () => {
 
   it('describes the subject well enough to obtain it', () => {
     const store = parse(toPlainEarlTurtle(input()));
-    expect(objectsOf(store, `${DOAP}name`)).toEqual(['sqlib']);
+    expect(objectsOf(store, `${DOAP}name`).sort()).toEqual(['sqlib', 'sqlib 0.9.1']);
     expect(objectsOf(store, `${DOAP}homepage`)).toEqual(['https://example.org/sqlib']);
     expect(objectsOf(store, `${DOAP}license`)).toEqual(['https://spdx.org/licenses/MIT']);
     expect(objectsOf(store, `${DOAP}repository`)).toEqual(['https://example.org/sqlib.git']);
     expect(objectsOf(store, `${DOAP}revision`)).toEqual(['0.9.1']);
+    const [release] = store
+      .match(oxigraph.namedNode('https://example.org/sqlib#project'), oxigraph.namedNode(`${DOAP}release`), null, null)
+      .map(quad => quad.object);
+    expect(release?.termType).toBe('BlankNode');
+    const ofRelease = (predicate: string) =>
+      store.match(release as oxigraph.BlankNode, oxigraph.namedNode(predicate), null, null).map(quad => quad.object.value);
+    expect(ofRelease(`${DOAP}revision`)).toEqual(['0.9.1']);
+    expect(ofRelease(`${DOAP}name`)).toEqual(['sqlib 0.9.1']);
+    expect(ofRelease('http://www.w3.org/1999/02/22-rdf-syntax-ns#type')).toEqual([`${DOAP}Version`]);
   });
 
   it('contains no sqlib term anywhere — that is the whole point of the profile', () => {

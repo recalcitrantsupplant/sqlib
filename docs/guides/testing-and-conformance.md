@@ -392,7 +392,7 @@ From the npm fields:
 
 | Field | Goes to |
 | --- | --- |
-| `version` | `dct:hasVersion`, `doap:revision`: the release that the run tested. release-please sets it on each release, through `extra-files` in `.release-please-config.json`. `test/config/releaseVersion.test.ts` checks that it matches `.release-please-manifest.json`. |
+| `version` | `dct:hasVersion` on the project, and `doap:revision` on a `doap:Version` node that `doap:release` links: the release that the run tested. release-please sets it on each release, through `extra-files` in `.release-please-config.json`. `test/config/releaseVersion.test.ts` checks that it matches `.release-please-manifest.json`. |
 | `description` | `doap:description` |
 | `homepage` | `doap:homepage` |
 | `license` | `doap:license`, as `https://spdx.org/licenses/<id>`. An SPDX expression, such as `(MIT OR Apache-2.0)`, gives no `doap:license`. |
@@ -484,8 +484,13 @@ fixed resource that upstream and this test both refer to.
     doap:homepage <https://example.org/sqlib> ;
     doap:programming-language "TypeScript" ;
     dct:hasVersion "0.9.1" ;
-    doap:revision "0.9.1" ;
+    doap:release _:release ;
     doap:developer <https://example.org/people/am> .
+
+_:release
+    a doap:Version ;
+    doap:name "sqlib 0.9.1" ;
+    doap:revision "0.9.1" .
 
 <https://example.org/people/am>
     a foaf:Person, earl:Assertor ;
