@@ -144,12 +144,17 @@ function subjectTriples(config: EarlReportConfig): SerialisedTriple[] {
     });
   }
   if (project.version) {
-    // `dct:hasVersion` as a plain literal rather than a `doap:Version` node:
-    // the release has no IRI to hang a node on, and a reader asking "which
-    // version passed" wants the string. `doap:revision` says the same thing in
-    // the vocabulary a DOAP consumer reads.
-    triples.push({ subject: s, predicate: iri(dct.hasVersion), object: literal(project.version, null) });
-    triples.push({ subject: s, predicate: iri(doap.revision), object: literal(project.version, null) });
+    // DOAP puts `doap:revision` on a `doap:Version`, reached by `doap:release`.
+    // The release has no IRI, so the node is blank. `dct:hasVersion` on the
+    // project gives the same string to a reader that does not follow the node.
+    const release = '_:release';
+    triples.push(
+      { subject: s, predicate: iri(dct.hasVersion), object: literal(project.version, null) },
+      { subject: s, predicate: iri(doap.release), object: release },
+      { subject: release, predicate: iri(RDF_TYPE), object: iri(doap.Version) },
+      { subject: release, predicate: iri(doap.name), object: literal(`${project.name} ${project.version}`, null) },
+      { subject: release, predicate: iri(doap.revision), object: literal(project.version, null) },
+    );
   }
   if (config.assertor.iri !== project.iri) {
     triples.push({ subject: s, predicate: iri(doap.developer), object: iri(config.assertor.iri) });
