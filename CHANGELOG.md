@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/recalcitrantsupplant/sqlib/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* **api:** add doap:license and the project site to the EARL report ([#322](https://github.com/recalcitrantsupplant/sqlib/issues/322)) ([2683b55](https://github.com/recalcitrantsupplant/sqlib/commit/2683b55e5f92ed24564664eeb17a82163e24729b))
+* **srl:** reject a blank node label used in two triple pattern blocks ([#317](https://github.com/recalcitrantsupplant/sqlib/issues/317)) ([e104560](https://github.com/recalcitrantsupplant/sqlib/commit/e1045605e56921277595ed0d58b28fd3f8780660))
+
+
+### Bug Fixes
+
+* **api:** state the release version in EARL reports ([#303](https://github.com/recalcitrantsupplant/sqlib/issues/303)) ([28b4937](https://github.com/recalcitrantsupplant/sqlib/commit/28b493785eac995533a9de52f1be2a34948bd990))
+* **deps:** override tar to 8.1.0 so the audit passes ([#304](https://github.com/recalcitrantsupplant/sqlib/issues/304)) ([abbc7cd](https://github.com/recalcitrantsupplant/sqlib/commit/abbc7cd62f329ad2126340bc1809e8afcc0c7e8d))
+* **replication:** let the GCS lease client reach an emulator without credentials ([#305](https://github.com/recalcitrantsupplant/sqlib/issues/305)) ([dbc0641](https://github.com/recalcitrantsupplant/sqlib/commit/dbc06413aaa472323a4c102f54af47795b9e8ef9))
+* **srl:** follow the text-to-construct draft for blank nodes, GROUP keys and SET ([#316](https://github.com/recalcitrantsupplant/sqlib/issues/316)) ([9cb2b43](https://github.com/recalcitrantsupplant/sqlib/commit/9cb2b4316e9fd52e3c632be65173e00c99d3f8fa))
+* **srl:** give the full commit in the vendored suite's SOURCE ([#320](https://github.com/recalcitrantsupplant/sqlib/issues/320)) ([4081ef7](https://github.com/recalcitrantsupplant/sqlib/commit/4081ef748b79639840f0c999139df2e3acdef47d))
+
 ## [0.4.0](https://github.com/recalcitrantsupplant/sqlib/compare/v0.3.0...v0.4.0) (2026-12-01)
 
 
