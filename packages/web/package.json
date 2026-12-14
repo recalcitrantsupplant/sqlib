@@ -27,7 +27,7 @@
     "lint:css:fix": "stylelint \"src/**/*.{vue,css}\" --fix"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@types/dagre": "^0.7.54",
     "@types/n3": "^1.26.6",
     "@vitejs/plugin-vue": "^6.1.1",
