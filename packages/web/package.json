@@ -45,7 +45,7 @@
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-go": "^6.0.1",
-    "@codemirror/lang-java": "^6.0.2",
+    "@codemirror/lang-java": "^6.0.3",
     "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/lang-markdown": "^6.5.2",
@@ -58,7 +58,7 @@
     "@codemirror/merge": "^6.13.0",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.44.2",
+    "@codemirror/view": "^6.44.3",
     "@kurrawongai/codemirror-lang-sparql12": "0.10.0",
     "@kurrawongai/codemirror-lang-srl": "0.10.0",
     "@kurrawongai/codemirror-lang-turtle12": "0.5.0",
@@ -66,7 +66,7 @@
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.2",
     "@lezer/lr": "^1.4.13",
-    "@lucide/vue": "^1.87.0",
+    "@lucide/vue": "^1.90.0",
     "@sparql-query-lib/runtime": "workspace:*",
     "@sparql-query-lib/types": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
@@ -94,7 +94,7 @@
     "uuid": "^14.0.3",
     "vue": "^3.5.47",
     "vue-codemirror": "^6.1.1",
-    "vue-sonner": "^2.0.9",
+    "vue-sonner": "^2.1.0",
     "zod": "^4.6.7"
   }
 }
