@@ -50,7 +50,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "oxigraph": "0.5.13"
+    "oxigraph": "0.5.14"
   },
   "peerDependencies": {
     "@sparql-query-lib/runtime": "workspace:^"
