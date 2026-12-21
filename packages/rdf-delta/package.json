@@ -31,10 +31,10 @@
   },
   "devDependencies": {
     "@duckdb/node-api": "2.0.0-r.1",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "oxigraph": "0.5.13",
     "rdf-canonize": "^5.0.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
