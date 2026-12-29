@@ -31,7 +31,8 @@ export default defineConfig({
    * in backend-deletion-reference-cleanup.spec.ts) start losing their races
    * under contention, and the 4s it buys is not worth a red build.
    *
-   * Playwright's own default is cores/2, so this is set explicitly. PW_WORKERS overrides for one-off experiments.
+   * Playwright's own default is cores/2, so this is set explicitly.
+   * PW_WORKERS overrides for one-off experiments.
    */
   workers: Number(process.env.PW_WORKERS ?? (process.env.CI ? 3 : 1)),
   reporter: 'list',
