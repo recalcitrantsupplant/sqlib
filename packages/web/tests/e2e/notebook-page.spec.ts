@@ -263,7 +263,9 @@ test.describe('Notebook', () => {
     await page.getByTestId('outline-tab').click().catch(() => undefined);
     await save.click();
     await expect(page.getByTestId('notebook-title')).toBeFocused();
+    // The autosave lands 500 ms after an edit, and must not undo the typing.
     await page.getByTestId('notebook-title').fill('Stock check');
+    await page.waitForTimeout(700);
     await page.getByTestId('notebook-title').press('Enter');
     await expect(page.getByTestId('save-bar')).toContainText('Stock check');
   });
