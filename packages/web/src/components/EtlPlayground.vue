@@ -614,6 +614,8 @@ const isDetectingColumns = ref(false);
 const mappingSourceSql = ref<string | null>(null);
 // intentional any: holds opaque untyped ETL execution JSON from the API
 const executionResult = ref<any>(null);
+/** Counts runs and record changes, so a run can tell that it is still the latest. */
+let runGeneration = 0;
 
 // Auto-generation state
 const hasUserEditedSparql = ref(false);
@@ -1091,6 +1093,7 @@ watch(
     // being opened; letting it fire would write the old body under the new id.
     cancelDraftSave();
     savedBody.value = '';
+    clearRun();
     if (!id) {
       recordPane.cancel();
       return;
@@ -1102,21 +1105,32 @@ watch(
 );
 
 /**
+ * Drop the last run. This component stays mounted from one saved pipeline to
+ * the next, so without this the Results tab keeps the output of the pipeline
+ * that was open before. A run still in flight is dropped too: its answer
+ * belongs to that pipeline.
+ */
+function clearRun() {
+  runGeneration += 1;
+  isExecuting.value = false;
+  executionResult.value = null;
+  rowLimitNote.value = null;
+  showResultsFocus.value = false;
+}
+
+/**
  * In demo mode, the run the server recorded at build, shown in Results before
  * the visitor runs the job. A run in this browser replaces it.
  */
 async function loadRecordedExecution(id: string) {
   await deployment.ensureLoaded();
-  // A run made in this browser stays; a recorded one from another job does not.
+  // The visitor can press Run before the recorded run arrives; theirs stays.
   const ranHere = () => Boolean(executionResult.value && !executionResult.value.recordedAt);
   if (!deployment.isDemo?.value || props.etlJobId !== id || ranHere()) return;
   try {
     const recorded = await etlJobsStore.latestRecordedExecution(id);
     if (props.etlJobId !== id || ranHere()) return;
-    if (!recorded) {
-      if (executionResult.value?.recordedAt) executionResult.value = null;
-      return;
-    }
+    if (!recorded) return;
     executionResult.value = etlResultFromStored(recorded.execution, recorded.output);
     showResults();
   } catch {
@@ -1671,11 +1685,13 @@ const showResults = () => {
 const executeSavedJob = async () => {
   const jobId = props.etlJobId;
   if (!jobId) return;
+  const run = ++runGeneration;
   isExecuting.value = true;
   rowLimitNote.value = null;
   try {
     const versionId = selectedVersionId.value ?? currentVersionId.value ?? undefined;
     const data = await etlJobsStore.executeEtlJob(jobId, versionId ? { etlJobVersionId: versionId } : {});
+    if (run !== runGeneration) return;
     executionResult.value = {
       status: data.status,
       errorMessage: data.errorMessage,
@@ -1691,12 +1707,13 @@ const executeSavedJob = async () => {
     if (data.status === 'completed') toast.success('ETL completed');
     else toast.error(data.errorMessage || 'ETL failed');
   } catch (error: unknown) {
+    if (run !== runGeneration) return;
     const message = error instanceof Error ? error.message : 'ETL execution failed';
     executionResult.value = { status: 'failed', errorMessage: message };
     showResults();
     toast.error(message);
   } finally {
-    isExecuting.value = false;
+    if (run === runGeneration) isExecuting.value = false;
   }
 };
 
@@ -1707,6 +1724,7 @@ const executeEtl = async () => {
     return;
   }
 
+  const run = ++runGeneration;
   isExecuting.value = true;
 
   try {
@@ -1725,6 +1743,7 @@ const executeEtl = async () => {
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
+      if (run !== runGeneration) return;
       const errorMessage = errorData.error || 'ETL execution failed';
       toast.error(errorMessage);
       executionResult.value = { status: 'failed', errorMessage };
@@ -1733,6 +1752,7 @@ const executeEtl = async () => {
     }
 
     const data = await response.json();
+    if (run !== runGeneration) return;
     executionResult.value = data;
     showResults();
 
@@ -1742,6 +1762,7 @@ const executeEtl = async () => {
       toast.error(data.errorMessage || 'ETL failed');
     }
   } catch (error: unknown) {
+    if (run !== runGeneration) return;
     const message = error instanceof Error ? error.message : undefined;
     executionResult.value = {
       status: 'failed',
@@ -1750,7 +1771,7 @@ const executeEtl = async () => {
     showResults();
     toast.error(message || 'ETL execution failed');
   } finally {
-    isExecuting.value = false;
+    if (run === runGeneration) isExecuting.value = false;
   }
 };
 
