@@ -62,24 +62,11 @@ if [ "$PUSH" = "true" ]; then
   # one up with docker/setup-buildx-action.
   log "docker buildx build --push ${IMAGE} (${tags[*]})"
   docker buildx build "${build_args[@]}" --provenance=false --push -f Dockerfile .
-
-  # The publish builder is now persistent (see publish-image.yml), which is the
-  # whole point — its BuildKit cache is what keeps this job off the network. A
-  # cache that is never collected grows without bound on a single-tenant runner,
-  # though, so bound it here rather than trading a slow build for a full disk.
-  #
-  # Deliberately after the push and deliberately non-fatal: a published image is
-  # not worth failing over a housekeeping flag. `--keep-storage` is spelled
-  # `--reserved-space` on newer buildx, hence the fallback and the `|| true`.
-  log "pruning build cache above 20GB"
-  docker buildx prune --force --reserved-space 20GB >/dev/null 2>&1 \
-    || docker buildx prune --force --keep-storage 20GB >/dev/null 2>&1 \
-    || warn "could not prune the build cache — check disk on the runner"
 else
   # --network=host: RUN steps share the host network namespace instead of each
-  # getting a bridge endpoint. The Justfile's local recipe has done this since
-  # it was written, for the same reason it is needed here — on the self-hosted
-  # runner, creating a bridge endpoint fails:
+  # getting a bridge endpoint. A GitHub-hosted runner does not need this. It is
+  # for local runs of this script, and the Justfile's recipes do the same: on one
+  # development computer, creating a bridge endpoint fails:
   #
   #   failed to create endpoint ... on network bridge: Unable to enable DIRECT
   #   ACCESS FILTERING - DROP rule: ERROR: ld.so: object
@@ -89,11 +76,10 @@ else
   # dockerd shells out to iptables to program that rule; `/etc/ld.so.preload`
   # names a library that is not installed, so ld.so writes to stderr on every
   # exec, and dockerd reads the non-empty stderr as the failure. The build needs
-  # a network for `pnpm install` either way, so host networking costs isolation
-  # that a build on a single-tenant runner was not relying on.
+  # a network for `pnpm install` either way.
   #
   # This is a workaround, not the fix: the stale `/etc/ld.so.preload` entry
-  # breaks `docker run` on that box too, and removing it is the durable answer.
+  # breaks `docker run` on that computer too, and removing it is the durable answer.
   # Deliberately not applied to the buildx/push branch above — the
   # docker-container driver rejects --network=host unless the builder was
   # created with `--allow network.host`, so adding it blindly would break

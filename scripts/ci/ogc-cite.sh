@@ -10,10 +10,10 @@ source "$(dirname "$0")/lib.sh"
 #
 # Needs Docker. The container shares the host's network, because a host
 # firewall can drop traffic from the Docker bridge to the host. Tomcat's
-# ports are moved to free ones, since the runner is shared.
+# ports are moved to free ones, so that the script also runs on a computer with
+# a dev server open.
 
 ETS_IMAGE="${ETS_IMAGE:-ogccite/ets-ogcapi-features10:1.8-teamengine-5.7}"
-# The runner is shared, so take free ports rather than fixed ones.
 free_port() { node -e 'const s=require("net").createServer().listen(0,()=>{console.log(s.address().port);s.close()})'; }
 PORT="${OGC_CITE_PORT:-$(free_port)}"
 NAME="sqlib-ogc-cite-$$"

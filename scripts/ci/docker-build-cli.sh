@@ -10,9 +10,9 @@ IMAGE="${IMAGE:-sqlib-cli:ci}"
 SAMPLE="$REPO_ROOT/examples/docker/cli-minimal/sample"
 
 log "build $IMAGE"
-# --network=host for the self-hosted runner's broken bridge networking, as in
-# docker-build-push.sh: on a bridge endpoint `pnpm install` cannot reach the
-# registry and times out.
+# --network=host for a computer with broken bridge networking, as in
+# docker-build-push.sh: there, `pnpm install` on a bridge endpoint cannot reach
+# the registry and times out.
 docker build --network=host -f "$REPO_ROOT/examples/docker/cli-minimal/Dockerfile" -t "$IMAGE" "$REPO_ROOT"
 
 # The commands read only the mounted sample files, so they get no network at

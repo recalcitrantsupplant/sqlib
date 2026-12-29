@@ -65,12 +65,9 @@ if [ "$PUSH" = "true" ]; then
   log "docker buildx build --push ${IMAGE} (${tags[*]})"
   docker buildx build "${build_args[@]}" --provenance=false --push -f Dockerfile.static .
 
-  # No cache prune here. This shares the `sqlib-publisher` builder with
-  # docker-build-push.sh, which prunes it in the same workflow run; a second
-  # prune would only ever be a no-op or a race with the first.
 else
-  # --network=host for the self-hosted runner's broken bridge networking; see
-  # the long note in docker-build-push.sh.
+  # --network=host for a computer with broken bridge networking; see the note
+  # in docker-build-push.sh.
   log "docker build ${IMAGE} (${tags[*]})"
   docker build --network=host "${build_args[@]}" -f Dockerfile.static .
   warn "PUSH!=true — built only, not pushed"

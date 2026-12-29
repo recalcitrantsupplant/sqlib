@@ -83,8 +83,7 @@ test.describe('Nav rail', () => {
     await railButton(page, 'MCP').click();
     // Path only, not the whole URL: the screen may carry a `?library=` once the
     // store resolves. Anchoring on `/mcp-server$` only passed while the machine was
-    // slow enough to be observed mid-flight — the self-hosted runner loses that
-    // race every time.
+    // slow enough to be observed mid-flight. A fast machine loses that race.
     await expect(page).toHaveURL(/\/mcp-server(\?|$)/);
     await expect(page.locator('.mcp-layout')).toBeVisible();
     // §2: no second sidebar inside MCP.

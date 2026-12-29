@@ -20,8 +20,8 @@
 # the built-in GITHUB_TOKEN, specifically to stop workflows recursing. The tag
 # would appear with no build behind it. The alternative is a PAT, which trades
 # that for a long-lived credential with write access. An explicit `workflow_call`
-# is the same outcome with neither problem, and it keeps the persistent buildx
-# builder and the push logic in the one place that already owns them.
+# is the same outcome with neither problem, and it keeps the push logic in the
+# one place that already owns it.
 #
 # ## Pre-1.0 versioning
 #
@@ -65,9 +65,7 @@ jobs:
   # Keeps the release PR up to date; on the push that merges it, outputs
   # release_created=true and the version it just tagged.
   release:
-    # Only ever runs on a push to main, so there is no fork path to guard the
-    # way ci.yml does — the ref already implies write access.
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     permissions:
       contents: write # create the tag, the release and the release-PR branch
       pull-requests: write # open and update the release PR
@@ -118,7 +116,7 @@ jobs:
   nuget:
     needs: release
     if: needs.release.outputs.dotnet_release_created == 'true'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
