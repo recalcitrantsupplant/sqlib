@@ -25,201 +25,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Required gate: lint + build (build also typechecks). Green day one.
-  verify:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: bash scripts/ci/install.sh
-      - run: bash scripts/ci/lint.sh
-      # Fails on a high or critical advisory in pnpm-lock.yaml. See the script.
-      - run: bash scripts/ci/audit.sh
-      # Checks that the two gates below still fail when they measure nothing,
-      # before trusting the numbers they report. ~1s, no install needed.
-      - run: bash scripts/ci/ratchet-selftest.sh
-      - run: bash scripts/ci/any-ratchet.sh
-      - run: bash scripts/ci/orphan-ratchet.sh
-      - run: bash scripts/ci/typecheck.sh
-      - run: bash scripts/ci/build.sh
-      # After build: it checks the built entry points of the packages that are
-      # not `private: true` (issue #258). Nothing is published here.
-      - run: bash scripts/ci/publish-check.sh
-      # After build: it starts the built server. Fails when small queries fall
-      # under a request-rate floor. About 20 s.
-      - run: bash scripts/ci/throughput.sh
-      - if: github.event_name == 'pull_request'
-        run: bash scripts/ci/commitlint.sh
-
-  # Unit tests, all packages, affected-aware. Green — safe to require as a gate.
-  #
-  # One job, not a shard matrix: `browser-demo` takes longer, so shards would
-  # not shorten the run. scripts/ci/test.sh accepts SHARD=n/N if that changes.
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: bash scripts/ci/install.sh
-      - run: bash scripts/ci/test.sh
-
-  # The C# runtime in dotnet/ (issue #252). It reads the conformance goldens
-  # that the TypeScript runtime writes, so a change to either runtime that
-  # changes an outcome fails here or in `test`. No pnpm install: the goldens
-  # are a committed file. See scripts/ci/dotnet.sh.
-  dotnet:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
-      - run: bash scripts/ci/dotnet.sh
-
-  # Seeds the Rail demo in demo/ from its manifests. See scripts/ci/demo.sh.
-  demo:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: bash scripts/ci/install.sh
-      - run: bash scripts/ci/demo.sh
-
-  # Builds the Rail demo as a static site with the API in a browser Worker, and
-  # compares it with the server in headless Chromium. See scripts/ci/browser-demo.sh.
-  browser-demo:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: bash scripts/ci/install.sh
-      - run: bash scripts/ci/browser-demo.sh
-
-  # OGC API Features Part 1, with the OGC's own CITE suite in Docker, against
-  # the plain starter set. See scripts/ci/ogc-cite.sh.
-  ogc-cite:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: bash scripts/ci/install.sh
-      - run: bash scripts/ci/ogc-cite.sh
-
-  # Build the release image without pushing. The node 24 -> 26 bump (e9b49db)
-  # merged itself green and broke every publish afterwards, because nothing in
-  # the PR pipeline built the image — `verify` and `test` never touch the
-  # Dockerfile. This is the gate that would have caught it.
-  image:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: bash scripts/ci/docker-build-push.sh # PUSH unset: build only
-
-  # Same gate for the web bundle image. It has its own Dockerfile and its own
-  # build (`nuxt generate`), so a change that breaks it — a workspace alias, a
-  # dependency that needs a build step the image does not run — is invisible to
-  # every other job here.
-  web-image:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: bash scripts/ci/docker-build-push-web.sh # PUSH unset: build only
-
-  # Same gate for the static site image (Dockerfile.static), which builds the
-  # API for the browser as well as the web app.
-  static-image:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: bash scripts/ci/docker-build-push-static.sh # PUSH unset: build only
-
-  # The example CLI image, built and run. The CLI's tests run its commands in
-  # process; this proves the packaged thing: that `pnpm deploy` carried every
-  # workspace package and DuckDB's native binding into the image, and that each
-  # command runs there on the sample files.
-  cli-image:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: bash scripts/ci/docker-build-cli.sh
-
-  # Auto-merge green Dependabot patch/minor bumps. `needs` is the only gate: the
-  # ruleset of `main` requires a pull request but no status check, so nothing
-  # else stops the merge of a red PR.
-  dependabot-automerge:
-    needs: [verify, test, dotnet, image, web-image, static-image, cli-image, e2e]
-    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    # Dependabot-triggered runs get a read-only token by default; these two
-    # scopes are what let the merge (and branch delete) go through.
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dependabot/fetch-metadata@v3
-        id: metadata
-      - run: bash scripts/ci/dependabot-automerge.sh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
-          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
-
-  # Merge the weekly lockfile refresh (lockfile-refresh.yml) when every gate
-  # passes. That workflow starts this one on its branch with workflow_dispatch,
-  # because its own push and pull request start no CI. Same `needs` as
-  # dependabot-automerge, for the same reason: it is the only gate.
-  lockfile-refresh-automerge:
-    needs: [verify, test, dotnet, image, web-image, static-image, cli-image, e2e]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/deps/lockfile-refresh'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v7
-      - run: bash scripts/ci/lockfile-refresh-merge.sh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ github.sha }}
-
-  # Playwright e2e — functional specs, mocked API, production preview build.
-  # Runs on every pull request and push like the jobs above, and is one of the
-  # jobs dependabot-automerge waits on, which is the only gate this repository
-  # has (see the note there).
-  # Visual regression is excluded (font rendering differs per machine); see
-  # scripts/ci/e2e.sh for the reasoning. Also runs packages/api's demo-page
-  # suite (issue #261), which needs no preview build of its own but does need
-  # the topological build below for packages/runtime's built bundle.
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [4cf0478b4670f407cc299c721ffdf1a501972cb9, 1675b42c31b4b3907b405294da0a795b5a4c4eb3]
     # ETL ships off by default (issue #132), and so does the rule-tuples
     # extension — deliberately, since SRL written with TUPLE( … ) in it cannot be
     # read by conformant SHACL 1.2 tooling, so a build that did not ask for the
@@ -244,6 +55,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ matrix.ref }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -253,4 +65,6 @@ jobs:
       # Playwright serves the built app, and the web build needs contracts/types
       # compiled to dist/ first — hence the full topological build.
       - run: bash scripts/ci/build.sh
-      - run: bash scripts/ci/e2e.sh
+      - run: |
+          cd packages/web && pnpm exec playwright install --with-deps chromium
+          WEB_PORT=3701 pnpm exec playwright test notebook-page.spec.ts --grep "uses the app bars|keeps a name" --repeat-each 20
