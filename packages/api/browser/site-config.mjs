@@ -14,9 +14,9 @@
 // | `--read-only` | Keep `SQLIB_READ_ONLY` from the env file. By default the site is writable |
 //
 // A writable site serves one visitor, in their own tab. It sets
-// `SQLIB_READ_ONLY=false` and, in demo mode, `SQLIB_DEMO_WRITABLE=true`, and
-// gives the guest write access on every library and backend that the grants
-// name (demo-grants.mjs).
+// `SQLIB_READ_ONLY=false` and, in demo mode, `SQLIB_DEMO_WRITABLE=true` and
+// `FEATURE_PLAYGROUND_ETL` equal to `FEATURE_ETL`. It gives the guest write
+// access on every library and backend that the grants name (demo-grants.mjs).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -56,7 +56,13 @@ export function siteConfig({ env = {}, people, grants, etlFiles = {}, etlOutputD
   });
   if (!readOnly) {
     out.SQLIB_READ_ONLY = 'false';
-    if (out.SQLIB_DEMO === 'true') out.SQLIB_DEMO_WRITABLE = 'true';
+    if (out.SQLIB_DEMO === 'true') {
+      out.SQLIB_DEMO_WRITABLE = 'true';
+      // On a writable site the ETL screen's Run calls the playground route. A
+      // server's env file keeps that route off; here the SQL runs in the
+      // visitor's browser.
+      if (out.FEATURE_ETL !== undefined) out.FEATURE_PLAYGROUND_ETL = out.FEATURE_ETL;
+    }
     out.SQLIB_AUTH_ALLOW_LIBRARY_CREATE = 'all';
   }
   if (people !== undefined) {
