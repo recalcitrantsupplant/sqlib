@@ -268,6 +268,18 @@ test.describe('Notebook', () => {
     await expect(page.getByTestId('save-bar')).toContainText('Stock check');
   });
 
+  test('keeps a name that is being typed when autosave writes the notebook', async ({ page }) => {
+    await openNotebook(page);
+    await page.getByTestId('new-scratch').click();
+    await insertFirstQuery(page);
+    // The inserted cell arms autosave, which redraws the screen when it lands.
+    await page.getByTestId('notebook-title').fill('Stock check');
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId('notebook-title')).toHaveValue('Stock check');
+    await page.getByTestId('notebook-title').press('Enter');
+    await expect(page.getByTestId('save-bar')).toContainText('Stock check');
+  });
+
   test('says why a value name is refused, and keeps the old one', async ({ page }) => {
     await openNotebook(page);
     await insertFirstQuery(page);
