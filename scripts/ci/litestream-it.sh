@@ -300,7 +300,9 @@ run_store_outage() {
   create_library $PORT_A s3-during
   sleep 3
   start_minio
-  sleep 5
+  # Litestream doubles its wait after each failed sync: 1, 2, 4, then 8 s. The
+  # outage lasts about 4 s, so the first sync after it can come 9 s later.
+  sleep 15
   kill -0 "$SERVER_PID" 2>/dev/null || fail "[s3] server stopped during the outage"
   kill_hard "$SERVER_PID"
   rm -rf "$WORK/s3-e"
