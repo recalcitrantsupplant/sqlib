@@ -17,8 +17,8 @@ export default defineConfig({
   retries: 0,
 
   /*
-   * Three workers on the CI runner's 2 vCPU. Measured on a 2-core cgroup
-   * (`taskset -c 0,1`, which reproduced CI's 3.3m almost exactly), 234 tests:
+   * Three workers in CI. Measured on a 2-core cgroup (`taskset -c 0,1`), 234
+   * tests. A GitHub-hosted runner has 4 vCPU; this was not measured again there.
    *
    *     workers=1  219s   <- the old setting
    *     workers=2  130s
@@ -31,8 +31,8 @@ export default defineConfig({
    * in backend-deletion-reference-cleanup.spec.ts) start losing their races
    * under contention, and the 4s it buys is not worth a red build.
    *
-   * Playwright's own default is cores/2, which is 1 on the runner — hence
-   * setting it explicitly. PW_WORKERS overrides for one-off experiments.
+   * Playwright's own default is cores/2, so this is set explicitly.
+   * PW_WORKERS overrides for one-off experiments.
    */
   workers: Number(process.env.PW_WORKERS ?? (process.env.CI ? 3 : 1)),
   reporter: 'list',

@@ -6,9 +6,7 @@
 #
 # Runs the real server under the real supervisor and the real Litestream, against
 # local emulators: MinIO for S3, Azurite for Azure Blob, fake-gcs-server for GCS.
-# Everything runs as plain processes, not containers: the self-hosted CI runner
-# cannot `docker run` (see scripts/ci/docker-build-push.sh), and processes start
-# faster anyway.
+# Everything runs as plain processes, so the test needs no Docker.
 #
 # Needs: a built API (`pnpm --filter "@sparql-query-lib/api..." build`), Go 1.26+
 # (to build MinIO and fake-gcs-server at pinned versions), curl, tar, sha256sum.
