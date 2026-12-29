@@ -18,20 +18,17 @@ source "$(dirname "$0")/lib.sh"
 #
 # Revisit if the baselines ever move into a pinned container image.
 
-# The self-hosted runner shares a machine with local development, and Playwright
-# refuses to start its web server if the port is taken ("http://localhost:3001 is
-# already used"). A `just run-frontend` left open reds out the job for reasons
-# that have nothing to do with the change under test. So CI binds the preview to
-# a port outside the range anyone reaches for by hand; local runs still default
-# to 3001 (packages/web/tests/e2e/web-port.ts).
+# Playwright refuses to start its web server if the port is taken
+# ("http://localhost:3001 is already used"). `just run-frontend` uses 3001, so
+# this script binds the preview to another port and also runs on a computer with
+# that dev server open. `playwright test` alone still defaults to 3001
+# (packages/web/tests/e2e/web-port.ts).
 export WEB_PORT="${WEB_PORT:-3701}"
 log "e2e: preview server on port $WEB_PORT"
 
-# `--with-deps` shells out to apt-get and needs root. A hosted runner hands us
-# passwordless sudo; a self-hosted one may not, and there the system libraries
-# are a one-time install that has almost certainly already happened. Asking for
-# root when we cannot have it fails the job over a no-op, so only ask when the
-# answer will be yes.
+# `--with-deps` shells out to apt-get and needs root. A GitHub-hosted runner has
+# passwordless sudo. A developer's computer usually does not, so there the
+# script installs the browser alone, and the system libraries must be present.
 if sudo -n true 2>/dev/null; then
   pnpm --filter @sparql-query-lib/web exec playwright install --with-deps chromium
 else

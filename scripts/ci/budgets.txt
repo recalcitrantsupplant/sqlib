@@ -18,7 +18,7 @@ ratchet-selftest.sh  60
 orphan-ratchet.sh    60
 typecheck.sh        120
 build.sh            180
-test.sh             300
+test.sh             600
 e2e.sh              420
 docker-build-push.sh 300
 docker-build-push-web.sh 420

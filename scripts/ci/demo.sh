@@ -5,8 +5,8 @@ source "$(dirname "$0")/lib.sh"
 # Dockerfile.demo do. The manifests call the API, so a change to a route that
 # they use fails here.
 #
-# The runner is shared, so the seeding API takes a free port. The issuer takes
-# the next port.
+# The seeding API takes a free port, so that the script also runs on a computer
+# with a dev server open. The issuer takes the next port.
 
 free_port() { node -e 'const s=require("net").createServer().listen(0,()=>{console.log(s.address().port);s.close()})'; }
 OUT="${RUNNER_TEMP:-/tmp}/demo-$$"

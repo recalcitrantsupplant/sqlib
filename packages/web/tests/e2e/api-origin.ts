@@ -4,9 +4,9 @@
  *
  * No API server runs in e2e — Playwright answers at the network layer — but a
  * request a spec forgot to mock still goes to this address. At :3000 it landed
- * on whatever dev API was running on the same machine (the self-hosted runner
- * shares one with local development, which uses 3000–3015), and a live
- * `/events` stream held open there timed out every spec waiting on
+ * on whatever dev API was running on the same machine (local development uses
+ * 3000–3015), and a live `/events` stream held open there timed out every spec
+ * waiting on
  * `networkidle`. So e2e builds point at a port nobody reaches for by hand,
  * where nothing answers; see scripts/ci/e2e.sh for the web port's twin.
  */
