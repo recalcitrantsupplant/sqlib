@@ -29,6 +29,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setupValidator } from '../../src/lib/validator-setup.js';
+import { resetDemoMode } from '../../src/config/demoMode.js';
 import { resetReadOnly } from '../../src/config/readOnly.js';
 import * as schemas from '@sparql-query-lib/contracts/schema';
 import type { AuthContext } from '../../src/auth/types.js';
@@ -268,6 +269,27 @@ describe('the SQL-taking routes the ETL guide names', () => {
       }
     } finally {
       resetReadOnly({} as NodeJS.ProcessEnv);
+    }
+  });
+
+  /*
+   * The browser build: one visitor, whose own browser runs the SQL. A route
+   * left closed here breaks the ETL screen for a guest.
+   */
+  it('admits a non-administrator to every route on a demo that serves one visitor', async () => {
+    resetDemoMode({
+      SQLIB_DEMO: 'true', SQLIB_READ_ONLY: 'false', SQLIB_DEMO_WRITABLE: 'true', SQLIB_AUTH_MODE: 'anonymous',
+    } as NodeJS.ProcessEnv);
+    try {
+      for (const route of await routesNamedInSqlSection()) {
+        const [method, url] = route.split(' ');
+        const app = await appFor(route, grantedButNotAdmin);
+        const response = await app.inject({ method: method as 'POST', url, payload: BODIES[route] });
+        await app.close();
+        expect(response.statusCode, `${route} refused the visitor of a one-visitor demo`).not.toBe(403);
+      }
+    } finally {
+      resetDemoMode({} as NodeJS.ProcessEnv);
     }
   });
 });

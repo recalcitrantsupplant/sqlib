@@ -168,6 +168,10 @@ are not entities, so no library mode describes this access.
 `/etl-jobs/preview` owns no entity, so before this rule it had no library
 check, and any authenticated principal could call it.
 
+A demo that serves one visitor (`SQLIB_DEMO_WRITABLE=true`) opens every route in
+the list to each caller. It is for the browser build, where the SQL runs in the
+visitor's own browser. A shared server must not set it.
+
 A test runs each item of the list above.
 `packages/api/test/auth/sqlRoutesAdminOnly.test.ts` reads the list from this
 page, mounts the real plugin behind each route, and checks that sqlib refuses a
