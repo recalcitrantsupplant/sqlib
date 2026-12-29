@@ -292,11 +292,11 @@
                 <input
                   id="notebook-title"
                   ref="titleInput"
+                  v-model="titleDraft"
                   class="details__input"
                   type="text"
-                  :value="nb.notebook.value.title"
                   data-testid="notebook-title"
-                  @change="setTitle(($event.target as HTMLInputElement).value)"
+                  @change="setTitle(titleDraft)"
                 />
                 <span class="details__label">Library</span>
                 <span class="details__value">{{ activeLibrary?.name ?? '—' }}</span>
@@ -700,6 +700,13 @@ async function createDocument() {
 }
 
 const titleInput = ref<HTMLInputElement | null>(null);
+/**
+ * The name as it is typed. The notebook takes it on change. Bound to the
+ * notebook's title alone, the field lost what was typed whenever the screen
+ * redrew, such as when autosave landed.
+ */
+const titleDraft = ref(nb.notebook.value.title);
+watch(() => nb.notebook.value.title, (title) => { titleDraft.value = title; });
 
 /** Open the Details tab; with `focusName`, put the cursor in the name with it selected. */
 async function showDetails(focusName = false) {
@@ -826,6 +833,8 @@ function openPicker(kind: NotebookTarget['kind']) {
 function setTitle(title: string) {
   ensureDocument();
   nb.notebook.value = { ...nb.notebook.value, title: title.trim() || 'Untitled notebook' };
+  // The watcher misses a name that comes back to the same title, as an empty one can.
+  titleDraft.value = nb.notebook.value.title;
 }
 
 /** Every insertion writes into a document; one is minted if none is open. */
