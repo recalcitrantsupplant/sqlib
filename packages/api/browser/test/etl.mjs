@@ -39,8 +39,11 @@ for (const [index, job] of jobs.entries()) {
     await page.getByText('ETL completed', { exact: true }).first().waitFor({ timeout: 90000 });
     const ms = Date.now() - t0;
     const rows = Number((await page.getByText(/^\d+ rows$/).first().textContent()).split(' ')[0]);
-    const quads = await page.locator('table tbody tr').count();
-    if (!rows || !quads) problems.push(`${job}: ${rows} rows, ${quads} quads on the page`);
+    // The table parses the RDF after the run completes, so wait for its first quad.
+    const quad = page.locator('table tbody tr');
+    await quad.first().waitFor({ timeout: 15000 });
+    const quads = await quad.count();
+    if (!rows) problems.push(`${job}: the run read no rows`);
     console.log(`${job}: ${rows} rows, ${quads} quads on the first page, ${ms} ms`);
   } catch (error) {
     problems.push(`${job}: ${error.message.split('\n')[0]}`);
