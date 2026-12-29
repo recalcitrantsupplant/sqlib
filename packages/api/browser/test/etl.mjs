@@ -39,12 +39,12 @@ for (const [index, job] of jobs.entries()) {
     await page.getByText('ETL completed', { exact: true }).first().waitFor({ timeout: 90000 });
     const ms = Date.now() - t0;
     const rows = Number((await page.getByText(/^\d+ rows$/).first().textContent()).split(' ')[0]);
-    // The table parses the RDF after the run completes, so wait for its first quad.
-    const quad = page.locator('table tbody tr');
-    await quad.first().waitFor({ timeout: 15000 });
-    const quads = await quad.count();
+    // A run gives Turtle, which the results show as text. Both jobs write terms in the Rail namespace.
+    const rdf = page.locator('.raw-container .cm-content').filter({ hasText: /example\.org\/rail\/|:(name|from)\b/ });
+    await rdf.first().waitFor({ timeout: 15000 });
     if (!rows) problems.push(`${job}: the run read no rows`);
-    console.log(`${job}: ${rows} rows, ${quads} quads on the first page, ${ms} ms`);
+    console.log(`${job}: ${rows} rows, ${ms} ms`);
+    console.log((await rdf.first().innerText()).split('\n').slice(0, 12).map(line => `    ${line}`).join('\n'));
   } catch (error) {
     problems.push(`${job}: ${error.message.split('\n')[0]}`);
   }
