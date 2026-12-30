@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./in-place": {
+      "types": "./dist/inPlace.d.ts",
+      "import": "./dist/inPlace.js"
     }
   },
   "files": [
@@ -25,6 +29,7 @@
   },
   "dependencies": {
     "@sparql-query-lib/compiler": "workspace:*",
+    "@sparql-query-lib/runtime": "workspace:*",
     "@traqula/generator-sparql-1-2": "1.8.0",
     "@traqula/parser-sparql-1-2": "1.8.0",
     "@traqula/rules-sparql-1-2": "1.8.0"

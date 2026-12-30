@@ -1,0 +1,179 @@
+/**
+ * Derive the net change of a compiled update on a store in the same process.
+ *
+ * `derivePatch` reads any store through SPARQL. It copies the whole store when
+ * an operation reads what an earlier one wrote. A store in the same process,
+ * with one caller at a time, needs no copy: this module applies each operation
+ * to the store, and takes all of them back at the end.
+ *
+ * Two results follow. The cost depends on the change and not on the store. An
+ * update with several operations can also use blank nodes, because the labels
+ * stay those of the store.
+ *
+ * The derivation is synchronous, so no other code in the process can read the
+ * store between the first write and the last. It imports no SPARQL parser:
+ * `compiledUpdate.ts` runs one when the application is built.
+ */
+
+import { applyTemplateArguments, assignArgumentSets, type QueryTemplate, type TemplateArgumentSet } from '@sparql-query-lib/runtime';
+import { quadKey, type QuadLike, type TermLike } from './terms.js';
+
+/** A term of a DELETE or INSERT template, in JSON. */
+export type TemplateTerm =
+  | { variable: string }
+  | { iri: string }
+  | { blank: string }
+  | { literal: string; language?: string; datatype?: string };
+
+export interface TemplateQuad {
+  subject: TemplateTerm;
+  predicate: TemplateTerm;
+  object: TemplateTerm;
+  /** Null for the default graph. */
+  graph: TemplateTerm | null;
+}
+
+/** One operation of an update. `S` is the type of its SELECT: a template, or text with its arguments applied. */
+interface Operation<S> {
+  /** The WHERE clause as `SELECT *`. Null for `INSERT DATA` and `DELETE DATA`, whose templates have no variables. */
+  select: S | null;
+  delete: TemplateQuad[];
+  insert: TemplateQuad[];
+}
+
+export type CompiledOperation = Operation<QueryTemplate>;
+export type BoundOperation = Operation<string>;
+
+/** The parts of an RDF/JS data factory that a template needs. The `oxigraph` module is one. */
+export interface TermFactory<Q> {
+  namedNode(value: string): TermLike;
+  blankNode(value: string): TermLike;
+  literal(value: string, languageOrDatatype?: string | TermLike): TermLike;
+  defaultGraph(): TermLike;
+  quad(subject: TermLike, predicate: TermLike, object: TermLike, graph: TermLike): Q;
+}
+
+/** A store in the same process. The Oxigraph `Store` fits. */
+export interface InPlaceStore<Q> {
+  /** The rows of a SELECT, as maps from a variable name to a term. */
+  query(sparql: string): unknown;
+  has(quad: Q): boolean;
+  add(quad: Q): void;
+  delete(quad: Q): void;
+}
+
+export interface NetChange<Q> {
+  deletions: Q[];
+  additions: Q[];
+}
+
+/**
+ * Apply argument sets to the SELECT of each operation.
+ *
+ * The slots of all operations take their sets in order, as one update text
+ * does (`assignArgumentSets`). Omitting a set would run its operation on every
+ * match, so each slot needs one.
+ */
+export function bindOperations(
+  operations: readonly CompiledOperation[],
+  argumentSets: readonly TemplateArgumentSet[] = [],
+): BoundOperation[] {
+  const slotVars = operations.flatMap((operation) => operation.select?.slots.map((slot) => slot.vars) ?? []);
+  const { slots, unmatched } = assignArgumentSets(slotVars, argumentSets);
+  const missing = slotVars.filter((_, index) => slots[index] === undefined);
+  if (missing.length > 0 || unmatched.length > 0) {
+    const list = (sets: readonly (readonly string[])[]) => sets.map((vars) => `[${vars.join(', ')}]`).join(', ') || 'none';
+    throw new Error(`The arguments do not fit the update. Slots with no argument: ${list(missing)}. Arguments with no slot: ${list(unmatched.map((set) => set.head.vars))}.`);
+  }
+  let next = 0;
+  return operations.map(({ select, ...templates }) => {
+    if (!select) return { ...templates, select: null };
+    const own = slots.slice(next, (next += select.slots.length)) as TemplateArgumentSet[];
+    return { ...templates, select: applyTemplateArguments(select, own) };
+  });
+}
+
+/**
+ * The quads that the update would remove and add. The store is unchanged when
+ * this returns or throws.
+ *
+ * A template quad with an unbound variable, or with a term that its position
+ * does not allow, is left out (SPARQL 1.1 Update §3.1.3). A blank node of a
+ * template is new for each row.
+ */
+export function deriveInPlace<Q>(
+  store: InPlaceStore<Q>,
+  terms: TermFactory<Q>,
+  operations: readonly BoundOperation[],
+): NetChange<Q> {
+  const net = new Map<string, { quad: Q; added: boolean }>();
+  const applied: NetChange<Q>[] = [];
+  const apply = ({ deletions, additions }: NetChange<Q>) => {
+    for (const quad of deletions) store.delete(quad);
+    for (const quad of additions) store.add(quad);
+  };
+
+  try {
+    operations.forEach((operation, index) => {
+      const rows = operation.select === null ? [new Map<string, TermLike>()] : (store.query(operation.select) as Map<string, TermLike>[]);
+      const removed = new Map<string, Q>();
+      const inserted = new Map<string, Q>();
+      for (const row of rows) {
+        for (const quad of instantiate(operation.delete, row, terms)) if (store.has(quad)) removed.set(keyOf(quad), quad);
+        for (const quad of instantiate(operation.insert, row, terms)) inserted.set(keyOf(quad), quad);
+      }
+      // `deletions = (S ∩ D*) \ I*` and `additions = I* \ S`, as in `derive.ts`.
+      for (const [key, quad] of inserted) {
+        if (removed.delete(key) || store.has(quad)) inserted.delete(key);
+      }
+      const step = { deletions: [...removed.values()], additions: [...inserted.values()] };
+      for (const [key, quad] of removed) {
+        if (net.get(key)?.added) net.delete(key);
+        else net.set(key, { quad, added: false });
+      }
+      for (const [key, quad] of inserted) {
+        if (net.get(key)?.added === false) net.delete(key);
+        else net.set(key, { quad, added: true });
+      }
+      // The last operation has no reader, so it is not applied.
+      if (index < operations.length - 1) {
+        applied.push(step);
+        apply(step);
+      }
+    });
+  } finally {
+    for (const { deletions, additions } of applied.reverse()) apply({ deletions: additions, additions: deletions });
+  }
+
+  const change: NetChange<Q> = { deletions: [], additions: [] };
+  for (const { quad, added } of net.values()) (added ? change.additions : change.deletions).push(quad);
+  return change;
+}
+
+const keyOf = (quad: unknown): string => quadKey(quad as QuadLike);
+
+let minted = 0;
+
+function* instantiate<Q>(template: readonly TemplateQuad[], row: Map<string, TermLike>, terms: TermFactory<Q>): Generator<Q> {
+  const blanks = new Map<string, TermLike>();
+  const bind = (term: TemplateTerm): TermLike | undefined => {
+    if ('variable' in term) return row.get(term.variable);
+    if ('iri' in term) return terms.namedNode(term.iri);
+    if ('blank' in term) {
+      let node = blanks.get(term.blank);
+      if (!node) blanks.set(term.blank, (node = terms.blankNode(`n${Date.now().toString(36)}${(minted++).toString(36)}`)));
+      return node;
+    }
+    if (term.language !== undefined) return terms.literal(term.literal, term.language);
+    return terms.literal(term.literal, term.datatype === undefined ? undefined : terms.namedNode(term.datatype));
+  };
+  for (const quad of template) {
+    const subject = bind(quad.subject);
+    const predicate = bind(quad.predicate);
+    const object = bind(quad.object);
+    const graph = quad.graph === null ? terms.defaultGraph() : bind(quad.graph);
+    if (!subject || !predicate || !object || !graph) continue;
+    if (subject.termType === 'Literal' || predicate.termType !== 'NamedNode' || graph.termType === 'Literal') continue;
+    yield terms.quad(subject, predicate, object, graph);
+  }
+}

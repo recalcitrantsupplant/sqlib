@@ -453,6 +453,9 @@ importers:
       '@sparql-query-lib/compiler':
         specifier: workspace:*
         version: link:../compiler
+      '@sparql-query-lib/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@traqula/generator-sparql-1-2':
         specifier: 1.8.0
         version: 1.8.0

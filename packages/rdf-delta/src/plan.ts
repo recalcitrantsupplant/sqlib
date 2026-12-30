@@ -38,7 +38,7 @@ import { UnsupportedUpdateError } from './errors.js';
  * field a runtime surprise rather than a compile error. These describe only the
  * fields actually touched: everything else on a node stays unread and unnamed.
  */
-interface AstTerm {
+export interface AstTerm {
   type: string;
   subType: string;
   value: string;
@@ -46,14 +46,14 @@ interface AstTerm {
   prefix?: string;
 }
 
-interface ContextDef {
+export interface ContextDef {
   subType: string;
   key?: string;
   value: AstTerm;
 }
 
 /** One entry of a quads template: a bare triples block, or a `GRAPH` block. */
-interface QuadsEntry {
+export interface QuadsEntry {
   type: string;
   graph?: AstTerm;
   triples?: unknown;
@@ -66,7 +66,7 @@ interface AstGraphRef {
   graph?: AstTerm;
 }
 
-interface UpdateOperation {
+export interface UpdateOperation {
   subType: string;
   data?: QuadsEntry[];
   insert?: QuadsEntry[];
@@ -82,12 +82,12 @@ interface UpdateOperation {
   silent?: boolean;
 }
 
-interface UpdateUnit {
+export interface UpdateUnit {
   context?: ContextDef[];
   operation: UpdateOperation;
 }
 
-interface UpdateAst {
+export interface UpdateAst {
   type: string;
   updates: UpdateUnit[];
 }
@@ -182,11 +182,16 @@ export interface UpdatePlan {
 
 /** Build the extraction plan for one SPARQL update string. */
 export function planUpdate(updateString: string): UpdatePlan {
+  return { operations: planOperations(parseUpdate(updateString).updates) };
+}
+
+/** Parse a SPARQL update. A query is refused. */
+export function parseUpdate(updateString: string): UpdateAst {
   const ast = parser.parse(updateString) as unknown as UpdateAst;
   if (ast?.type !== 'update') {
     throw new UnsupportedUpdateError('Not a SPARQL update: parsed as a query.');
   }
-  return { operations: planOperations(ast.updates) };
+  return ast;
 }
 
 /**
@@ -217,7 +222,7 @@ function planOperations(updates: UpdateUnit[]): OperationPlan[] {
  * emit the same prefix twice and `expandIri`, which takes the first match,
  * would resolve it to the binding that had been superseded.
  */
-function extendContext(inScope: ContextDef[], declared: ContextDef[]): ContextDef[] {
+export function extendContext(inScope: ContextDef[], declared: ContextDef[]): ContextDef[] {
   if (declared.length === 0) return inScope;
   const keyOf = (def: ContextDef) => (def.subType === 'base' ? 'base' : `prefix:${def.key}`);
   const merged = new Map(inScope.map((def) => [keyOf(def), def]));
@@ -417,7 +422,7 @@ function graphTarget(term: AstTerm | undefined, context: ContextDef[]): GraphTar
  * SPARQL text under the operation's own prologue, and the engine expands it.
  * Graph IRIs are the exception because they end up stamped on quads.
  */
-function expandIri(term: AstTerm | undefined, context: ContextDef[]): string {
+export function expandIri(term: AstTerm | undefined, context: ContextDef[]): string {
   if (term?.type !== 'term' || term.subType !== 'namedNode') {
     throw new UnsupportedUpdateError(`Expected an IRI in graph position, got ${String(term?.subType)}`);
   }

@@ -123,6 +123,42 @@ Simulation refuses one case: a program whose patch has blank nodes. A copy
 gives blank nodes new labels, so a deletion would name a node in the copy, and
 not in the store.
 
+## A store in the same process
+
+`derivePatch` reads any store through SPARQL. For a program with several
+operations it copies the whole store. When the store is in the same process and
+one caller at a time writes to it, use `deriveInPlace`:
+
+```ts
+// When the application is built. Runs the SPARQL parser. The result is JSON.
+import { compileUpdateOperations } from '@sparql-query-lib/rdf-delta';
+const operations = compileUpdateOperations(updateText);
+
+// When the user edits. This entry point has no SPARQL parser.
+import * as oxigraph from 'oxigraph';
+import { bindOperations, deriveInPlace } from '@sparql-query-lib/rdf-delta/in-place';
+const { deletions, additions } = deriveInPlace(store, oxigraph, bindOperations(operations, argumentSets));
+```
+
+Each operation compiles to one `SELECT *` over its `WHERE` clause and the terms
+of its two templates. `deriveInPlace` fills both templates from one run of that
+query. It applies each operation to the store before the next one, and takes all
+of them back at the end. The derivation is synchronous, so no other code in the
+process reads the store in between.
+
+| | `derivePatch` | `deriveInPlace` |
+| --- | --- | --- |
+| Store | any that answers SPARQL | in the same process, one writer at a time |
+| Several operations | on a copy of the store | on the store, then taken back |
+| Blank nodes in several operations | refused | supported |
+| `CLEAR`, `DROP`, `COPY`, `MOVE`, `ADD` | counted or enumerated | refused by `compileUpdateOperations` |
+| `VALUES … { UNDEF }` parameters | applied to the text first | slots, one argument set each |
+
+Both gave the same quads for four edits of a P&ID sheet of about 2,900 quads
+(Oxigraph 0.5.13, Node 22, 2026-12-30). `derivePatch` took 20 to 31 ms at the
+median of 15 runs. The loop that `deriveInPlace` replaces in the P&ID editor
+took 3 to 13 ms, with a parse of the update in each run.
+
 ## Net effect
 
 The raw template results overstate the change. A deletion of an absent triple
@@ -164,7 +200,8 @@ The suite uses an oracle:
 2. Apply the derived patch to an identical store B.
 3. Canonicalise both stores, and check that they are isomorphic.
 
-Each supported form goes through the oracle three times:
+`test/inPlace.test.ts` uses the same oracle for `deriveInPlace`. For
+`derivePatch`, each supported form goes through the oracle three times:
 
 - against a populated store with exact membership;
 - through the SPARQL-only path that an HTTP backend uses;
