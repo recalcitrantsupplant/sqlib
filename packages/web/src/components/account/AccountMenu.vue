@@ -128,6 +128,19 @@
         </div>
       </template>
 
+      <template v-if="webMcpOn">
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          class="account-action"
+          data-testid="account-agent-highlight"
+          :data-current="highlightEnabled ? 'true' : undefined"
+          @select="toggleHighlight()"
+        >
+          <Check v-if="highlightEnabled" :size="14" aria-hidden="true" />
+          <span v-else class="switch-check" />Show agent actions
+        </DropdownMenuItem>
+      </template>
+
       <template v-if="state === 'guest' && canSignIn">
         <DropdownMenuSeparator />
         <DropdownMenuItem data-testid="account-sign-in" @select="login()">
@@ -176,6 +189,8 @@ import { useApiTokenCopy } from '../../composables/useApiTokenCopy';
 import { TOKEN_ENV } from '../../lib/codeSnippets';
 import { useActiveLibrary } from '../../composables/useActiveLibrary';
 import { useBackendsStore } from '../../composables/useBackendsStore';
+import { useFeatureFlags } from '../../composables/useFeatureFlags';
+import { useAgentHighlight } from '../../composables/useAgentHighlight';
 import { initialsOf, issuerHost } from '../../lib/account';
 import { backendLevelChip, libraryGrantChips } from '../../lib/accessModel';
 import { sectionPath } from '../../lib/sectionRoutes';
@@ -189,6 +204,9 @@ const { available: tokenAvailable, expiresLabel, copyToken } = useApiTokenCopy()
 const { libraries } = useActiveLibrary();
 const { backends } = useBackendsStore();
 const router = useRouter();
+const { isEnabled } = useFeatureFlags();
+const webMcpOn = computed(() => isEnabled('webmcp'));
+const { enabled: highlightEnabled, toggle: toggleHighlight } = useAgentHighlight();
 
 const state = computed(() => account.value.state);
 const identity = computed(() => account.value.identity);

@@ -72,6 +72,9 @@ Each guide covers one task.
   authorization server in front of sqlib, with sqlib as a resource server only.
   It covers how people, MCP clients and unattended applications get a token, why
   Google and GitHub sign-in need a broker, and why auth is free and in core.
+- [design/webmcp.md](design/webmcp.md): WebMCP page tools, so an agent in
+  ChatGPT desktop edits drafts and query groups on the open screen. It lists the
+  tools, the code each one calls, and the agent highlight. Proposed, unbuilt.
 
 ## Examples
 

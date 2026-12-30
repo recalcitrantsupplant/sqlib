@@ -57,6 +57,7 @@ sqlib trims the value of a flag, and parses it without regard to case:
 | `playgroundEtl` | `FEATURE_PLAYGROUND_ETL` | **off** | The ETL rail section; `POST /playground/etl/execute` |
 | `assistant` | `FEATURE_ASSISTANT` | **off** | The in-app build assistant; the `/assistant` routes |
 | `ogc` | `FEATURE_OGC` | **off** | OGC API Features: the OGC section of the web app, the `/ogc-services` routes and the `/ogc/{path}` routes. See [publishing an OGC service](../guides/publishing-ogc-collections.md) and the [OGC reference](ogc-api-features.md) |
+| `webmcp` | `FEATURE_WEBMCP` | **off** | The page tools that an agent in the same browser can call (WebMCP), and the agent highlight. Browser only. See [design/webmcp.md](../design/webmcp.md) |
 
 A route behind a flag that is off answers `404 Not Found`. This is the same
 answer as for a route that does not exist.
@@ -93,6 +94,11 @@ yet in SPARQL-RL.
 **`ogc`.** The OGC API Features routes serve pinned query versions to map
 clients, and their metadata routes are public. A deployment turns them on by a
 decision. See [publishing an OGC service](../guides/publishing-ogc-collections.md).
+
+**`webmcp`.** With it on, an agent in the same browser acts as the person
+who is signed in: it edits drafts, runs and saves. A deployment opts in to
+that. The browser decides which agents may call the tools. See
+[design/webmcp.md](../design/webmcp.md).
 
 `rulesAllowInvalidSave` is off because a person should save a document that does
 not parse only by an explicit choice. It is on in the rules-conformance recipe,

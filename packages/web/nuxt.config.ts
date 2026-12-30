@@ -55,6 +55,8 @@ const frontendFeatureFlagEnv: Record<string, string | undefined> = {
   FEATURE_MCP: process.env.NUXT_PUBLIC_FEATURE_MCP ?? process.env.FEATURE_MCP,
   // The OGC rail section. Off by default, like the API's `/ogc` routes it edits.
   FEATURE_OGC: process.env.NUXT_PUBLIC_FEATURE_OGC ?? process.env.FEATURE_OGC,
+  // Page tools for an agent in the same browser (WebMCP). Browser only.
+  FEATURE_WEBMCP: process.env.NUXT_PUBLIC_FEATURE_WEBMCP ?? process.env.FEATURE_WEBMCP,
 };
 
 const frontendFeatureFlags = buildFeatureFlags(frontendFeatureFlagEnv);

@@ -270,6 +270,9 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
+import { usePageTools, useScreenReport } from '../composables/usePageTools';
+import { editorTools } from '../lib/webmcp/editorTools';
+import { PageToolError } from '../lib/webmcp/pageTools';
 import SaveBar from './shared/SaveBar.vue';
 import FormField from './shared/FormField.vue';
 import SectionLabel from './shared/SectionLabel.vue';
@@ -847,6 +850,109 @@ async function save(payload?: { name?: string }) {
     isSaving.value = false;
   }
 }
+
+/*
+ * The argument set's page tools, for an agent in this browser (WebMCP). See
+ * docs/design/webmcp.md.
+ */
+usePageTools([
+  ...editorTools({
+    area: 'argumentSet',
+    noun: 'argument set',
+    language: 'values',
+    details: {
+      getName: () => setName.value,
+      setName: (name) => { setName.value = name; markEdited(); },
+      getDescription: () => description.value,
+      setDescription: (value) => { description.value = value; markEdited(); },
+    },
+    save: {
+      start: async () => {
+        await save();
+        if (saveError.value) throw new PageToolError(saveError.value);
+      },
+      canSave: () => canSave.value && !isSaving.value,
+      needsName: () => !setName.value.trim(),
+    },
+    discard: {
+      start: discardDraft,
+      hasDraft: () => !isScratch.value && editCount.value > 0,
+    },
+    targets: {
+      save: '[data-testid="save"]',
+      name: '[data-testid="details-name"]',
+      discard: '[data-testid="discard-draft"]',
+    },
+  }),
+  {
+    name: 'argumentSet.setValues',
+    title: 'Set values',
+    description: 'Set the tables and LIMIT/OFFSET values of the open argument set. Each entry of arguments is a SPARQL Results JSON document for one table, matched by head.vars; a table over the same variables is replaced, others are kept.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        arguments: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              head: { type: 'object', properties: { vars: { type: 'array', items: { type: 'string' } } }, required: ['vars'] },
+              results: { type: 'object', properties: { bindings: { type: 'array', items: { type: 'object' } } }, required: ['bindings'] },
+            },
+            required: ['head', 'results'],
+          },
+        },
+        limits: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string' }, value: { type: 'integer', minimum: 0 } }, required: ['name', 'value'] },
+        },
+        offsets: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string' }, value: { type: 'integer', minimum: 0 } }, required: ['name', 'value'] },
+        },
+      },
+      additionalProperties: false,
+    },
+    execute: (input) => {
+      type ArgumentInput = { head: { vars: string[] }; results: { bindings: ArgumentTupleBinding['rows'][number]['values'][] } };
+      type ScalarInput = { name: string; value: number };
+      const key = (variables: string[]) => [...variables].sort().join('|');
+      const tables = ((input.arguments ?? []) as ArgumentInput[]).map((argument) => {
+        const variables = argument.head.vars.map((name) => name.replace(/^[?$]/, ''));
+        return { tupleSignature: key(variables), variables, rows: argument.results.bindings.map((values) => ({ values })) };
+      });
+      const scalars: ArgumentScalarBinding[] = [
+        ...((input.limits ?? []) as ScalarInput[]).map((entry) => ({ parameterKind: 'limit' as const, parameterName: entry.name, numericValue: entry.value })),
+        ...((input.offsets ?? []) as ScalarInput[]).map((entry) => ({ parameterKind: 'offset' as const, parameterName: entry.name, numericValue: entry.value })),
+      ];
+      tupleBindings.value = [
+        ...tupleBindings.value.filter((binding) => !tables.some((table) => table.tupleSignature === key(binding.variables))),
+        ...tables,
+      ];
+      scalarBindings.value = [
+        ...scalarBindings.value.filter((binding) => !scalars.some((next) => next.parameterKind === binding.parameterKind && next.parameterName === binding.parameterName)),
+        ...scalars,
+      ];
+      markEdited();
+      return { ok: true, tables: tupleBindings.value.length, scalars: scalarBindings.value.length };
+    },
+  },
+]);
+
+useScreenReport(() => ({
+  kind: 'argumentSet',
+  id: setId.value,
+  name: setName.value,
+  description: description.value || null,
+  state: isScratch.value ? 'scratch' : (editCount.value > 0 ? 'draft' : 'saved'),
+  version: currentVersionNumber.value ?? null,
+  scope: scope.value,
+  targetId: targetId.value,
+  tables: tupleBindings.value.map((binding) => ({ variables: binding.variables, rows: binding.rows.length })),
+  scalars: scalarBindings.value.map((binding) => ({ kind: binding.parameterKind, name: binding.parameterName, value: binding.numericValue })),
+  canSave: canSave.value,
+  lastError: saveError.value,
+}));
 
 async function removeSet() {
   if (!setId.value) return;

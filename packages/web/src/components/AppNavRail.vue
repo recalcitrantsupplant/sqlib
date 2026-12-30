@@ -11,6 +11,7 @@
       <div v-if="entry.dividerBefore" class="rail-divider" />
       <button
         class="rail-button"
+        :data-section="entry.section"
         :class="{ active: activeSection === entry.section }"
         :aria-current="activeSection === entry.section ? 'page' : undefined"
         :title="entry.title"
