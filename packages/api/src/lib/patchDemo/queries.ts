@@ -119,7 +119,7 @@ WHERE  { ?doc ex:status "retired" }`,
     name: '8. Two operations, the second reading what the first wrote',
     description:
       'A program, not an operation. The second half can only be derived against the state the '
-      + 'first half leaves, so the store is forked and the operations replayed on the copy — '
+      + 'first half leaves, so sqlib applies the operations in order and then takes them back — '
       + 'which is why this needs an in-process backend and an HTTP one refuses it. The patch is '
       + 'the net effect of both, including the document the first operation invented.',
     updateString: `PREFIX ex: <https://example.com/catalogue#>

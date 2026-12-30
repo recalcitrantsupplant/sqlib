@@ -45,32 +45,19 @@ export async function canonical(store: oxigraph.Store): Promise<string> {
 }
 
 /**
- * `sparql-only` drops the exact membership test, leaving the `VALUES`-batched
- * existence query — the path an HTTP backend takes, and the one where a
- * blank-node deletion candidate cannot be checked at all.
+ * `in-process` derives on the store itself. `sparql-only` leaves the two SPARQL
+ * reads, which is all that an HTTP backend offers: a blank-node deletion cannot
+ * be checked there, and operations that read one another are refused.
  */
-export type Membership = 'exact' | 'sparql-only';
-
-/**
- * `none` withholds the fork factory, which is how a backend that cannot be
- * copied looks from inside the package — and the configuration in which a
- * multi-operation program is still refused rather than simulated.
- */
-export type Simulation = 'fork' | 'none';
+export type Access = 'in-process' | 'sparql-only';
 
 export interface StoreOptions {
-  membership?: Membership;
-  simulation?: Simulation;
+  access?: Access;
 }
 
-export function deltaStoreFor(store: oxigraph.Store, options: StoreOptions = {}): DeltaStore {
-  const delta = oxigraphDeltaStore(store, {
-    createStore:
-      (options.simulation ?? 'fork') === 'fork' ? () => new oxigraph.Store() : undefined,
-  });
-  if ((options.membership ?? 'exact') === 'exact') return delta;
-  const { has: _has, ...queryOnly } = delta;
-  return queryOnly;
+export function deltaStoreFor(store: oxigraph.Store, { access = 'in-process' }: StoreOptions = {}): DeltaStore {
+  const { inPlace, ...queryOnly } = oxigraphDeltaStore(store);
+  return access === 'in-process' ? { ...queryOnly, inPlace } : queryOnly;
 }
 
 export function patchFor(
@@ -78,8 +65,8 @@ export function patchFor(
   update: string,
   options: StoreOptions & DeriveOptions = {},
 ): Promise<Patch> {
-  const { membership, simulation, ...derive } = options;
-  return derivePatch(update, deltaStoreFor(store, { membership, simulation }), derive);
+  const { access, ...derive } = options;
+  return derivePatch(update, deltaStoreFor(store, { access }), derive);
 }
 
 /**

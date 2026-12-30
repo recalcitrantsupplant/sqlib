@@ -54,7 +54,7 @@ In-process Oxigraph can prevent it under its own lock. An HTTP endpoint cannot.
 | `WITH`, `USING`, `USING NAMED` | ✅ |
 | `GRAPH <g>` and `GRAPH ?var` in templates | ✅ |
 | Multi-operation programs, each operation ground | ✅ |
-| Multi-operation programs where one operation reads what another wrote | ✅ on a store that can `fork` |
+| Multi-operation programs where one operation reads what another wrote | ✅ on a store in the same process |
 | `CLEAR`, `DROP`, `COPY`, `MOVE`, `ADD` | ✅ counted; exact with `enumerateGraphOps` |
 | `CREATE` | ✅ (it moves no triples) |
 | `LOAD` | ⚠️ recorded, never derived |
@@ -101,27 +101,53 @@ Operation *N* must be derived against the state that operations 1 to *N−1*
 left. When each operation is ground (a sequence of `INSERT DATA` and
 `DELETE DATA`), this is set arithmetic.
 
-For other programs, the package **simulates** the program:
+In any other program, an operation can read what an earlier one wrote. A store
+in the same process can then derive the program:
 
-1. It forks the store.
-2. It derives each operation against the copy.
-3. It runs the operation on the copy before the next one.
+1. The package derives operation 1 and applies its quads to the store.
+2. It does the same for each operation but the last, which no operation reads.
+3. It takes all of the quads back, also when an operation fails.
 
-Step 3 runs the operation text, and not the derived diff. The diff omits some
-effects on purpose, for example a counted graph operation. Only the text has
-all of them, so the simulation is correct for each form.
+These steps are one synchronous call, so no other code in the process reads the
+store in between. The store keeps its blank node labels, so the patch can carry
+blank nodes.
 
-A store can fork only if it says so. `DeltaStore.fork` is optional. For a store
-without it, the package refuses the program, and names the operation:
+`oxigraphDeltaStore(store)` gives the package the store itself, as
+`DeltaStore.inPlace`. A store that only answers SPARQL has no `inPlace`. For
+such a store, the package refuses the program and names the operation.
+
+## A store in the same process
+
+For a store in the same process, `derivePatch` runs one `SELECT *` over each
+`WHERE` clause, and fills both templates from its rows. It parses the update on
+each call. An application whose updates are known when it is built can do that
+step in advance, and then ships no SPARQL parser:
 
 ```ts
-// In-process Oxigraph can fork, given a factory for empty stores.
-oxigraphDeltaStore(store, { createStore: () => new oxigraph.Store() });
+// When the application is built. The result is JSON.
+import { compileUpdateOperations } from '@sparql-query-lib/rdf-delta';
+const operations = compileUpdateOperations(updateText);
+
+// When the user edits.
+import { bindOperations, deriveInPlace } from '@sparql-query-lib/rdf-delta/in-place';
+const { deletions, additions } = deriveInPlace(store, bindOperations(operations, argumentSets));
 ```
 
-Simulation refuses one case: a program whose patch has blank nodes. A copy
-gives blank nodes new labels, so a deletion would name a node in the copy, and
-not in the store.
+`argumentSets` fill the `VALUES … { UNDEF }` parameters of the update, one set
+for each. `bindOperations` refuses a parameter with no set, because the update
+would then run on every match. `compileUpdateOperations` refuses `CLEAR`,
+`DROP`, `COPY`, `MOVE` and `ADD`, which have no templates.
+
+The table gives the time for four edits of a P&ID sheet of about 2,900 quads
+(median of 15 runs, Oxigraph 0.5, Node 22, 2026-12-30). Before this method,
+`derivePatch` made a copy of the store for each program.
+
+| Edit | `derivePatch` on a copy | `derivePatch` | `deriveInPlace` |
+| --- | --- | --- | --- |
+| Move a symbol | 22.9 ms | 2.2 ms | 0.9 ms |
+| Set an attribute | 22.4 ms | 2.4 ms | 0.9 ms |
+| Delete a valve | 25.9 ms | 5.4 ms | 2.7 ms |
+| Connect two ports | 21.1 ms | 2.8 ms | 1.2 ms |
 
 ## Net effect
 
@@ -153,8 +179,8 @@ go through a store API. Ground SPARQL text cannot apply it.
 No SPARQL text can name a blank node. A store that only answers SPARQL cannot
 say if it holds a quad with a blank node. The package keeps such candidates,
 because they came from the store a moment before, so the end state is correct.
-The patch then has `netEffectExact: false`. Give the store a `has` method to
-make the result exact. In-process Oxigraph has one.
+The patch then has `netEffectExact: false`. A store in
+the same process gives an exact result.
 
 ## Testing
 
@@ -164,11 +190,12 @@ The suite uses an oracle:
 2. Apply the derived patch to an identical store B.
 3. Canonicalise both stores, and check that they are isomorphic.
 
-Each supported form goes through the oracle three times:
+`test/inPlace.test.ts` uses the same oracle for `deriveInPlace`. For
+`derivePatch`, each supported form goes through the oracle three times:
 
-- against a populated store with exact membership;
+- on a populated store in the same process;
 - through the SPARQL-only path that an HTTP backend uses;
-- against an empty store.
+- on an empty store.
 
 `test/harness.test.ts` checks that the oracle can fail.
 

@@ -5,9 +5,9 @@
  * operations that do not *see* each other: `INSERT DATA` and `DELETE DATA`
  * sequences compose because neither one's result depends on the store. The
  * moment a `WHERE` reads a graph an earlier operation touched, deriving it
- * against the store as it stands is simply the wrong evaluation — so the
- * program is replayed on a fork, one operation at a time, and each derivation
- * happens against the state its predecessors left.
+ * against the store as it stands is simply the wrong evaluation. On a store in
+ * the same process, each operation is applied before the next one is derived,
+ * and all of them are taken back at the end.
  *
  * The oracle is the same as everywhere else, and it is what makes this testable
  * at all: execute the program directly, apply the derived patch to an identical
@@ -129,12 +129,6 @@ describe('simulating a program reaches the same store as running it', () => {
   });
 });
 
-describe('over a store that can only be asked SPARQL', () => {
-  it.each(PROGRAMS.map((testCase) => [testCase.name, testCase] as const))('%s', async (_name, testCase) => {
-    await expect(assertEquivalent({ ...testCase, membership: 'sparql-only' })).resolves.toBeDefined();
-  });
-});
-
 describe('over an empty store', () => {
   it.each(PROGRAMS.map((testCase) => [testCase.name, testCase] as const))('%s', async (_name, testCase) => {
     // Every graph these programs name is either created by the program or
@@ -165,50 +159,65 @@ describe('what the composed patch reports', () => {
       storeFrom(DATA),
       'CLEAR GRAPH <http://ex/g1> ; INSERT { GRAPH <http://ex/g3> { ?s ?p ?o } } WHERE { GRAPH <http://ex/g2> { ?s ?p ?o } }',
     );
-    // The replay advances the fork with the operation as written, so the INSERT
-    // is derived against a cleared `g1` even though the CLEAR itself was only
-    // counted.
+    // The INSERT is derived against a cleared `g1`, although the CLEAR itself
+    // was only counted.
     expect(patch.graphOps[0]).toMatchObject({ form: 'clear', enumerated: false, affectedCount: 1 });
     expect(patch.additionCount).toBe(1);
     expect(patch.applyMode).toBe('graph-ops');
   });
 });
 
-describe('what simulation refuses', () => {
-  it('refuses on a store it cannot fork, naming the operation', async () => {
+describe('the limits of a program', () => {
+  it('refuses on a store that only answers SPARQL, naming the operation', async () => {
     await expect(
       patchFor(
         storeFrom(DATA),
         'INSERT DATA { <http://ex/a> <http://ex/z> <http://ex/b> } ; DELETE WHERE { ?s <http://ex/z> ?o }',
-        { simulation: 'none' },
+        { access: 'sparql-only' },
       ),
     ).rejects.toThrow(/Operation 2 of 2 reads the store \(deletewhere\)/);
   });
 
-  it('still composes a ground program on a store it cannot fork', async () => {
-    // No operation reads anything, so there is nothing to simulate and the
+  it('still composes a ground program on a store that only answers SPARQL', async () => {
+    // No operation reads anything, so nothing has to be applied and the
     // refusal must not fire.
     await expect(
       assertEquivalent({
-        name: 'ground program, no fork',
+        name: 'ground program, SPARQL only',
         data: DATA,
         update:
           'INSERT DATA { <http://ex/n> <http://ex/p> <http://ex/o> } ; DELETE DATA { <http://ex/a> <http://ex/p> <http://ex/b> }',
-        simulation: 'none',
+        access: 'sparql-only',
       }),
     ).resolves.toBeDefined();
   });
 
-  it('refuses a simulated program whose patch would carry blank nodes', async () => {
-    await expect(
-      patchFor(
-        storeFrom(DATA),
-        'INSERT { ?s <http://ex/q> [] } WHERE { ?s <http://ex/p> ?o } ; DELETE WHERE { ?s <http://ex/never> ?o }',
-      ),
-    ).rejects.toThrow(/labels belong to the copy/);
+  it('derives a program whose patch carries blank nodes', async () => {
+    const patch = await assertEquivalent({
+      name: 'blank nodes across operations',
+      data: DATA,
+      update:
+        'INSERT { ?s <http://ex/q> _:n . GRAPH <http://ex/g1> { _:n <http://ex/of> ?s } } WHERE { ?s <http://ex/p> ?o } ; ' +
+        'INSERT { ?n <http://ex/seen> true } WHERE { ?s <http://ex/q> ?n }',
+    });
+    expect(patch).toMatchObject({ additionCount: 6, containsBlankNodes: true, netEffectExact: true, applyMode: 'store' });
   });
 
-  it('leaves the original store untouched while simulating', async () => {
+  it('refuses a LOAD that a later operation reads', async () => {
+    await expect(
+      patchFor(storeFrom(DATA), 'LOAD <http://ex/doc> ; DELETE WHERE { ?s <http://ex/p> ?o }'),
+    ).rejects.toThrow(/Operation 1 of 2 is LOAD/);
+  });
+
+  it('leaves no trace of a graph that a program creates', async () => {
+    const store = storeFrom(DATA);
+    const graphs = () => (store.query('SELECT ?g WHERE { GRAPH ?g {} }') as unknown[]).length;
+    const before = graphs();
+    await patchFor(store, 'INSERT DATA { GRAPH <http://ex/new> { <http://ex/a> <http://ex/p> <http://ex/b> } } ; DELETE WHERE { ?s <http://ex/p> ?o }');
+    expect(graphs()).toBe(before);
+  });
+
+  it('leaves the store unchanged', async () => {
     const store = storeFrom(DATA);
     const before = store.dump({ format: 'application/n-quads' });
     await patchFor(

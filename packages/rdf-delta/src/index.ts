@@ -25,12 +25,24 @@ export type {
   TemplatePart,
   UpdatePlan,
 } from './plan.js';
+export { compileUpdateOperations } from './compiledUpdate.js';
+export type { CompileOperationsOptions } from './compiledUpdate.js';
+export { bindOperations, deriveInPlace } from './inPlace.js';
+export type {
+  BoundOperation,
+  CompiledOperation,
+  InPlaceStore,
+  NetChange,
+  TemplateQuad,
+  TemplateTerm,
+  TermFactory,
+} from './inPlace.js';
 export { derivePatch } from './derive.js';
 export type { DeriveOptions, Patch } from './derive.js';
-export type { DeltaDataset, DeltaReadOptions, DeltaStore, SimulationStore } from './deltaStore.js';
+export type { DeltaDataset, DeltaReadOptions, DeltaStore } from './deltaStore.js';
 export type { GraphOperationRecord } from './graphOps.js';
 export { oxigraphDatasetOptions, oxigraphDeltaStore } from './oxigraph.js';
-export type { OxigraphDeltaStoreOptions, OxigraphStoreLike } from './oxigraph.js';
+export type { OxigraphStoreLike } from './oxigraph.js';
 export {
   invertPatch,
   patchToNQuads,

@@ -38,7 +38,7 @@ import { UnsupportedUpdateError } from './errors.js';
  * field a runtime surprise rather than a compile error. These describe only the
  * fields actually touched: everything else on a node stays unread and unnamed.
  */
-interface AstTerm {
+export interface AstTerm {
   type: string;
   subType: string;
   value: string;
@@ -46,14 +46,14 @@ interface AstTerm {
   prefix?: string;
 }
 
-interface ContextDef {
+export interface ContextDef {
   subType: string;
   key?: string;
   value: AstTerm;
 }
 
 /** One entry of a quads template: a bare triples block, or a `GRAPH` block. */
-interface QuadsEntry {
+export interface QuadsEntry {
   type: string;
   graph?: AstTerm;
   triples?: unknown;
@@ -66,7 +66,7 @@ interface AstGraphRef {
   graph?: AstTerm;
 }
 
-interface UpdateOperation {
+export interface UpdateOperation {
   subType: string;
   data?: QuadsEntry[];
   insert?: QuadsEntry[];
@@ -82,12 +82,12 @@ interface UpdateOperation {
   silent?: boolean;
 }
 
-interface UpdateUnit {
+export interface UpdateUnit {
   context?: ContextDef[];
   operation: UpdateOperation;
 }
 
-interface UpdateAst {
+export interface UpdateAst {
   type: string;
   updates: UpdateUnit[];
 }
@@ -131,8 +131,6 @@ export interface QuadOperationPlan {
   datasetText: string;
   /** Every template triple is ground, so the WHERE need not be evaluated. */
   ground: boolean;
-  /** The operation as SPARQL, for replay during simulation. */
-  text: string;
 }
 
 /**
@@ -170,8 +168,6 @@ export interface GraphOperationPlan {
   documentIri?: string;
   /** True when the operation's effect can be known without reading anything. */
   ground: boolean;
-  /** The operation as SPARQL, for replay during simulation. */
-  text: string;
 }
 
 export type OperationPlan = QuadOperationPlan | GraphOperationPlan;
@@ -182,11 +178,16 @@ export interface UpdatePlan {
 
 /** Build the extraction plan for one SPARQL update string. */
 export function planUpdate(updateString: string): UpdatePlan {
+  return { operations: planOperations(parseUpdate(updateString).updates).map(({ plan }) => plan) };
+}
+
+/** Parse a SPARQL update. A query is refused. */
+export function parseUpdate(updateString: string): UpdateAst {
   const ast = parser.parse(updateString) as unknown as UpdateAst;
   if (ast?.type !== 'update') {
     throw new UnsupportedUpdateError('Not a SPARQL update: parsed as a query.');
   }
-  return { operations: planOperations(ast.updates) };
+  return ast;
 }
 
 /**
@@ -197,15 +198,17 @@ export function planUpdate(updateString: string): UpdatePlan {
  * declared once at the top of a program stays in scope for every operation
  * after it — the AST just hangs it off the unit it was written on, leaving
  * later units with an empty context. Planning each unit from its own context
- * alone dropped the prologue from operation two onward, so both the derivation
- * queries and the text simulation replays came out with prefixed names and no
+ * alone dropped the prologue from operation two onward, so the derivation
+ * queries came out with prefixed names and no
  * declarations, and the store rejected them as an undefined prefix.
  */
-function planOperations(updates: UpdateUnit[]): OperationPlan[] {
+export function planOperations(
+  updates: UpdateUnit[],
+): Array<{ plan: OperationPlan; operation: UpdateOperation; context: ContextDef[] }> {
   let inScope: ContextDef[] = [];
   return updates.map((update) => {
     inScope = extendContext(inScope, update.context ?? []);
-    return planOperation(update, inScope);
+    return { plan: planOperation(update, inScope), operation: update.operation, context: inScope };
   });
 }
 
@@ -217,7 +220,7 @@ function planOperations(updates: UpdateUnit[]): OperationPlan[] {
  * emit the same prefix twice and `expandIri`, which takes the first match,
  * would resolve it to the binding that had been superseded.
  */
-function extendContext(inScope: ContextDef[], declared: ContextDef[]): ContextDef[] {
+export function extendContext(inScope: ContextDef[], declared: ContextDef[]): ContextDef[] {
   if (declared.length === 0) return inScope;
   const keyOf = (def: ContextDef) => (def.subType === 'base' ? 'base' : `prefix:${def.key}`);
   const merged = new Map(inScope.map((def) => [keyOf(def), def]));
@@ -228,12 +231,6 @@ function extendContext(inScope: ContextDef[], declared: ContextDef[]): ContextDe
 function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan {
   const operation = update.operation;
   const prologue = renderPrologue(context);
-  // Every plan carries its own SPARQL text: simulating a multi-operation
-  // program means replaying operation N on a copy before deriving N+1, and the
-  // operation as written is the only faithful thing to replay. It is serialized
-  // under the prologue in scope rather than the unit's own, so an operation
-  // that inherited its prefixes replays with them.
-  const text = serialize('queryOrUpdate', { type: 'update', updates: [{ ...update, context }] });
 
   switch (operation.subType) {
     case 'insertdata':
@@ -246,7 +243,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         whereText: '{}',
         datasetText: '',
         ground: true,
-        text,
       };
 
     case 'deletedata':
@@ -259,7 +255,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         whereText: '{}',
         datasetText: '',
         ground: true,
-        text,
       };
 
     case 'deletewhere': {
@@ -275,7 +270,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         whereText: partsToPattern(parts),
         datasetText: '',
         ground: false,
-        text,
       };
     }
 
@@ -296,7 +290,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         whereText,
         datasetText,
         ground: false,
-        text,
       };
     }
 
@@ -311,7 +304,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         // CREATE moves no triples, so nothing has to be read to know its
         // effect; CLEAR and DROP move whatever the graph happens to hold.
         ground: operation.subType === 'create',
-        text,
       };
 
     case 'copy':
@@ -324,7 +316,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         destination: graphRef(operation.destination, context),
         sourceGraph: graphRef(operation.source as AstGraphRef | undefined, context),
         ground: false,
-        text,
       };
 
     case 'load':
@@ -340,7 +331,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         // cannot rescue.
         documentIri: expandIri(operation.source as AstTerm | undefined, context),
         ground: false,
-        text,
       };
 
     default:
@@ -417,7 +407,7 @@ function graphTarget(term: AstTerm | undefined, context: ContextDef[]): GraphTar
  * SPARQL text under the operation's own prologue, and the engine expands it.
  * Graph IRIs are the exception because they end up stamped on quads.
  */
-function expandIri(term: AstTerm | undefined, context: ContextDef[]): string {
+export function expandIri(term: AstTerm | undefined, context: ContextDef[]): string {
   if (term?.type !== 'term' || term.subType !== 'namedNode') {
     throw new UnsupportedUpdateError(`Expected an IRI in graph position, got ${String(term?.subType)}`);
   }

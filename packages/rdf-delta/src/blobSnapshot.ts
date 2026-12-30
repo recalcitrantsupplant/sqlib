@@ -233,7 +233,10 @@ export class RebaseExhaustedError extends Error {
 export interface RebaseStoreLike extends SnapshotStoreLike {
   query(query: string, options?: Record<string, unknown>): unknown;
   match(subject?: unknown, predicate?: unknown, object?: unknown, graph?: unknown): unknown[];
-  update(update: string, options?: Record<string, unknown>): void;
+  update(update: string): void;
+  has(quad: never): boolean;
+  add(quad: never): void;
+  delete(quad: never): void;
 }
 
 export interface RebaseInputs {
@@ -304,10 +307,8 @@ export async function rebaseAndRetry(inputs: RebaseInputs): Promise<RebaseResult
       if (current.body.byteLength > 0) loadGraph(rebased, inputs.graph, current.body);
     }
 
-    // Re-derive against it, then apply. `createStore` is passed through because
-    // a multi-operation program needs to fork to be derived at all.
-    const deltaStore = oxigraphDeltaStore(rebased, { createStore: () => inputs.createStore() });
-    const patch = await derivePatch(inputs.update, deltaStore);
+    // Re-derive against it, then apply.
+    const patch = await derivePatch(inputs.update, oxigraphDeltaStore(rebased));
     additions = patch.additionCount;
     deletions = patch.deletionCount;
 

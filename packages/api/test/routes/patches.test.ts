@@ -454,8 +454,7 @@ describe('/patches', () => {
   });
 
   it('previews a program whose later operation reads what an earlier one wrote', async () => {
-    // Simulation territory: without a fork, the DELETE WHERE would be evaluated
-    // against a store that has not yet seen the INSERT, and would miss it.
+    // The DELETE has to be evaluated on a store that holds the inserted triple.
     const response = await app.inject({
       method: 'POST',
       url: '/patches/preview',

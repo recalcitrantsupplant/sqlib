@@ -175,7 +175,7 @@ describe('through a store that can only be asked SPARQL', () => {
   // deletion — but the end state must still be identical, which is what the
   // HTTP-backend path depends on.
   it.each(CASES.map((testCase) => [testCase.name, testCase] as const))('%s', async (_name, testCase) => {
-    await expect(assertEquivalent({ ...testCase, membership: 'sparql-only' })).resolves.toBeDefined();
+    await expect(assertEquivalent({ ...testCase, access: 'sparql-only' })).resolves.toBeDefined();
   });
 });
 

@@ -26,9 +26,8 @@
  */
 
 import { EnumerationCapExceededError, UnsupportedUpdateError } from './errors.js';
-import { withGraph, type QuadLike } from './terms.js';
+import { withGraph, type QuadLike, type TermLike } from './terms.js';
 import type { GraphOperationPlan, GraphRef } from './plan.js';
-import type { DeltaStore } from './deltaStore.js';
 
 /**
  * What a graph-management operation did, alongside the quad sets.
@@ -71,12 +70,18 @@ export interface GraphOpOptions {
   cap: number;
 }
 
-/** Derive one graph-management operation, by counting or by enumeration. */
-export async function graphOperationEffect(
-  plan: GraphOperationPlan,
-  store: DeltaStore,
-  options: GraphOpOptions,
-): Promise<GraphOperationEffect> {
+/** A read that the derivation needs. */
+export type GraphRead = { select: string } | { construct: string };
+/** Yields each read, and takes its result: rows for a SELECT, quads for a CONSTRUCT. */
+type Reading<T> = Generator<GraphRead, T, Array<Record<string, TermLike>> | QuadLike[]>;
+
+/**
+ * Derive one graph-management operation, by counting or by enumeration.
+ *
+ * It yields the text of each read and does not run it. A remote store answers
+ * with a promise, and a store in the same process answers at once.
+ */
+export function* graphOperationEffect(plan: GraphOperationPlan, options: GraphOpOptions): Reading<GraphOperationEffect> {
   const base = {
     form: plan.form,
     silent: plan.silent,
@@ -106,11 +111,11 @@ export async function graphOperationEffect(
     case 'drop': {
       if (!options.enumerate) {
         return {
-          record: { ...base, affectedCount: await countIn(store, plan.destination), enumerated: false },
+          record: { ...base, affectedCount: yield* countIn(plan.destination), enumerated: false },
           ...empty,
         };
       }
-      const rawDeletes = await enumerate(store, plan.destination, plan.form, options.cap);
+      const rawDeletes = yield* enumerate(plan.destination, plan.form, options.cap);
       return {
         record: { ...base, affectedCount: rawDeletes.length, enumerated: true },
         rawDeletes,
@@ -134,12 +139,12 @@ export async function graphOperationEffect(
 
       if (!options.enumerate) {
         return {
-          record: { ...base, affectedCount: await countIn(store, source), enumerated: false },
+          record: { ...base, affectedCount: yield* countIn(source), enumerated: false },
           ...empty,
         };
       }
 
-      const sourceQuads = await enumerate(store, source, plan.form, options.cap);
+      const sourceQuads = yield* enumerate(source, plan.form, options.cap);
       const rawInserts = sourceQuads.map((quad) => withGraph(quad, iriOf(destination)));
 
       // COPY and MOVE replace the destination; ADD merges into it. MOVE then
@@ -147,7 +152,7 @@ export async function graphOperationEffect(
       // both sides survives in the destination and leaves the source.
       const rawDeletes: QuadLike[] = [];
       if (plan.form !== 'add') {
-        rawDeletes.push(...(await enumerate(store, destination, plan.form, options.cap)));
+        rawDeletes.push(...(yield* enumerate(destination, plan.form, options.cap)));
       }
       if (plan.form === 'move') rawDeletes.push(...sourceQuads);
 
@@ -184,13 +189,12 @@ function sameRef(a: GraphRef, b: GraphRef): boolean {
 }
 
 /** Enumerate a scope's quads, refusing rather than materialising past the cap. */
-async function enumerate(
-  store: DeltaStore,
+function* enumerate(
   ref: GraphRef,
   form: string,
   cap: number,
-): Promise<QuadLike[]> {
-  const count = await countIn(store, ref);
+): Reading<QuadLike[]> {
+  const count = yield* countIn(ref);
   if (count > cap) {
     throw new EnumerationCapExceededError(
       `${form.toUpperCase()} would enumerate ${count} triples, over the cap of ${cap}. ` +
@@ -199,12 +203,12 @@ async function enumerate(
       cap,
     );
   }
-  return quadsIn(store, ref);
+  return yield* quadsIn(ref);
 }
 
 /** How many triples a scope holds. */
-async function countIn(store: DeltaStore, ref: GraphRef): Promise<number> {
-  const rows = await store.select(`SELECT (COUNT(*) AS ?count) WHERE ${scopePattern(ref)}`);
+function* countIn(ref: GraphRef): Reading<number> {
+  const rows = (yield { select: `SELECT (COUNT(*) AS ?count) WHERE ${scopePattern(ref)}` }) as Array<Record<string, TermLike>>;
   const value = rows[0]?.count;
   const parsed = value && 'value' in value ? Number.parseInt(value.value, 10) : NaN;
   return Number.isFinite(parsed) ? parsed : 0;
@@ -221,29 +225,29 @@ async function countIn(store: DeltaStore, ref: GraphRef): Promise<number> {
  * in-process Oxigraph, whose default graph is the default graph, is the
  * reference target.
  */
-async function quadsIn(store: DeltaStore, ref: GraphRef): Promise<QuadLike[]> {
+function* quadsIn(ref: GraphRef): Reading<QuadLike[]> {
   switch (ref.kind) {
     case 'default': {
-      const triples = await store.construct('CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }');
+      const triples = (yield { construct: 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }' }) as QuadLike[];
       return triples.map((quad) => withGraph(quad, undefined));
     }
     case 'iri': {
-      const triples = await store.construct(
-        `CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <${ref.value}> { ?s ?p ?o } }`,
-      );
+      const triples = (yield {
+        construct: `CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <${ref.value}> { ?s ?p ?o } }`,
+      }) as QuadLike[];
       return triples.map((quad) => withGraph(quad, ref.value));
     }
     case 'named': {
       const quads: QuadLike[] = [];
-      for (const graph of await namedGraphs(store)) {
-        quads.push(...(await quadsIn(store, { kind: 'iri', value: graph })));
+      for (const graph of yield* namedGraphs()) {
+        quads.push(...(yield* quadsIn({ kind: 'iri', value: graph })));
       }
       return quads;
     }
     case 'all':
       return [
-        ...(await quadsIn(store, { kind: 'default' })),
-        ...(await quadsIn(store, { kind: 'named' })),
+        ...(yield* quadsIn({ kind: 'default' })),
+        ...(yield* quadsIn({ kind: 'named' })),
       ];
   }
 }
@@ -255,8 +259,8 @@ async function quadsIn(store: DeltaStore, ref: GraphRef): Promise<QuadLike[]> {
  * of the store — which is exactly why `CREATE` and `DROP` are recorded as
  * operations rather than reduced to the quads they move.
  */
-async function namedGraphs(store: DeltaStore): Promise<string[]> {
-  const rows = await store.select('SELECT DISTINCT ?g WHERE { GRAPH ?g { ?s ?p ?o } }');
+function* namedGraphs(): Reading<string[]> {
+  const rows = (yield { select: 'SELECT DISTINCT ?g WHERE { GRAPH ?g { ?s ?p ?o } }' }) as Array<Record<string, TermLike>>;
   const graphs: string[] = [];
   for (const row of rows) {
     const value = row.g;

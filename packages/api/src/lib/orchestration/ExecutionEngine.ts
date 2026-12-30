@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { callerOfScope } from '../../auth/caller.js';
 import { orderByPosition } from '@sparql-query-lib/types';
-import * as oxigraph from 'oxigraph';
 import { toError } from '../toError.js';
 import type { ExecutionGraph, ResolvedNode, ResolvedEdge, ArgumentSet, SparqlResultsJson, FinalResult, NodeResult } from './types.js';
 import type { ExecutorFactory } from './ExecutorFactory.js';
@@ -31,7 +30,6 @@ import type { WhenEmptyMode } from '../../persistence/schemas/QueryEdgeSchema.js
 import { convertRdf, mergeRdf, rdfFormatFromMediaType, type RdfPayload } from './rdfHandoff.js';
 import { intersectDatasets, type SparqlDataset } from '../dataset.js';
 import { versionSlotPolicies } from '../slotPolicies.js';
-import { oxigraphSupportsUpdateDataset } from '../oxigraphUpdateDataset.js';
 
 export type ExecutionHooks = {
   onNodeStart?: (node: ResolvedNode, orderIndex: number) => void;
@@ -661,7 +659,7 @@ export class ExecutionEngine {
       const storeId = node.backendConfig.storeId;
       const store = oxigraphStoreManager.getEphemeralStore(storeId)
         ?? oxigraphStoreManager.createEphemeralStore(storeId);
-      return oxigraphDeltaStore(store, { createStore: () => new oxigraph.Store(), supportsUpdateDataset: oxigraphSupportsUpdateDataset() });
+      return oxigraphDeltaStore(store);
     }
     if (!node.backendId) {
       throw new Error(`PatchNode ${node.id} names neither a backendId nor an ephemeral backendConfig`);

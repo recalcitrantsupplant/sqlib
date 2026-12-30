@@ -123,7 +123,7 @@ describe('honesty about what could not be checked', () => {
     const patch = await patchFor(
       storeFrom('<http://ex/e> <http://ex/p> _:shared .\n_:shared <http://ex/q> "nested" .'),
       'DELETE WHERE { ?s <http://ex/q> "nested" }',
-      { membership: 'sparql-only' },
+      { access: 'sparql-only' },
     );
 
     // The quad is kept — it came out of the store, so the end state is right —
@@ -134,7 +134,7 @@ describe('honesty about what could not be checked', () => {
   });
 
   it('stays exact when nothing blank-node-shaped is in the way', async () => {
-    const patch = await patchFor(storeFrom(DATA), 'DELETE WHERE { ?s <http://ex/p> ?o }', { membership: 'sparql-only' });
+    const patch = await patchFor(storeFrom(DATA), 'DELETE WHERE { ?s <http://ex/p> ?o }', { access: 'sparql-only' });
 
     expect(patch.netEffectExact).toBe(true);
     expect(patch.deletionCount).toBe(2);

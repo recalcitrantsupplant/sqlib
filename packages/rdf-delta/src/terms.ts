@@ -79,16 +79,15 @@ export function graphIri(quad: QuadLike): string | undefined {
 /**
  * The same triple, in another graph.
  *
- * `undefined` means the default graph, and is written as an explicit `null` on
- * the quad: a CONSTRUCT result has no graph at all, and stamping the graph the
- * template asked for is what turns triples back into quads.
+ * `undefined` means the default graph. Stamping the graph the template asked
+ * for is what turns the triples of a CONSTRUCT result back into quads.
  */
 export function withGraph(quad: QuadLike, graph: string | undefined): QuadLike {
   return {
     subject: quad.subject,
     predicate: quad.predicate,
     object: quad.object,
-    graph: graph === undefined ? null : { termType: 'NamedNode', value: graph },
+    graph: graph === undefined ? { termType: 'DefaultGraph', value: '' } : { termType: 'NamedNode', value: graph },
   };
 }
 

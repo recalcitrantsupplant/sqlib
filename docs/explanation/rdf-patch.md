@@ -90,7 +90,7 @@ source text would count them as two.
 | `WITH`, `USING`, `USING NAMED` | yes |
 | `GRAPH <g>` and `GRAPH ?var` in templates | yes |
 | Programs of several operations, each one ground | yes |
-| Programs of several operations, where one reads what another wrote | yes, on a store that can `fork` |
+| Programs of several operations, where one reads what another wrote | yes, on a store in the same process |
 | `CLEAR`, `DROP`, `COPY`, `MOVE`, `ADD` | counted; exact with `enumerateGraphOps` |
 | `CREATE` | yes; it moves no triples |
 | `LOAD` | recorded, never calculated |
@@ -137,26 +137,20 @@ no quad, so the record is the only trace of it.
 sqlib must calculate operation *N* against the state that operations 1 to *N−1*
 left. When each operation is ground (a series of `INSERT DATA` and
 `DELETE DATA`), this needs nothing special, because the composition is set
-arithmetic. Otherwise sqlib simulates the program. It forks the store,
-calculates each operation against the copy, and then runs the operation on the
-copy before the next one.
+arithmetic.
 
-sqlib runs each operation on the copy *as written*. The diff it just calculated
-leaves out some effects, such as a counted graph operation, and only the
-original text has them. This makes the simulation correct for each form.
+Otherwise the store must be in the same process, as in-process Oxigraph is.
+sqlib calculates an operation, applies its quads to the store, and then
+calculates the next one. At the end it takes all of the quads back. This is one
+synchronous call, so no other request reads the store in between.
 
-A store must support forking. `DeltaStore.fork` is optional. A store without it
-refuses such a program, and names the operation that needs it:
-
-```ts
-// In-process Oxigraph can fork, given a factory for empty stores.
-oxigraphDeltaStore(store, { createStore: () => new oxigraph.Store() });
-```
+A store that only answers SPARQL cannot do this. sqlib then refuses the program,
+and names the operation that reads the store.
 
 ## Blank nodes
 
 A blank node in a WHERE clause acts as a variable and causes no problem. A blank
-node in a *template* is a new node for each solution, and this causes four
+node in a *template* is a new node for each solution, and this causes three
 limits:
 
 - **A patch can be applied once only.** It holds the nodes made in this run. A
@@ -170,11 +164,7 @@ limits:
   whether it holds a quad with a blank node, because no SPARQL text can name a
   blank node. sqlib keeps those candidates, because they were matched from the
   store a moment earlier, so the end state is correct. The patch reports
-  `netEffectExact: false`. If the store has a `has` method (in-process Oxigraph
-  does), the answer is exact.
-- **Simulation refuses one case**: a program of several operations whose patch
-  would have blank nodes. A fork gives the blank nodes new labels, so a deletion
-  would name a node in the copy, and not in the store.
+  `netEffectExact: false`. In-process Oxigraph gives an exact answer.
 
 ## What the package contains
 
@@ -193,8 +183,8 @@ patch. A mismatch gives 409 with a new preview.
 The test suite uses an oracle. It applies the update to store A, applies the
 calculated patch to an identical store B, canonicalises both, and checks that
 they are isomorphic. Each supported form goes through the oracle three times:
-against a populated store with exact membership, through the SPARQL-only path
-that an HTTP backend uses, and against an empty store. A harness test checks
+on a populated store in the same process, through the SPARQL-only path
+that an HTTP backend uses, and on an empty store. A harness test checks
 that the oracle itself can fail.
 
 ```sh

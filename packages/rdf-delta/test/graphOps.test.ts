@@ -94,9 +94,11 @@ describe('with enumeration, a graph operation is an ordinary quad diff', () => {
 });
 
 describe('with enumeration, over a store that can only be asked SPARQL', () => {
-  it.each(ENUMERATED.map((testCase) => [testCase.name, testCase] as const))('%s', async (_name, testCase) => {
+  // A program whose operations read one another needs a store in the process.
+  const single = ENUMERATED.filter((testCase) => !testCase.update.includes(';'));
+  it.each(single.map((testCase) => [testCase.name, testCase] as const))('%s', async (_name, testCase) => {
     await expect(
-      assertEquivalent({ ...testCase, enumerateGraphOps: true, membership: 'sparql-only' }),
+      assertEquivalent({ ...testCase, enumerateGraphOps: true, access: 'sparql-only' }),
     ).resolves.toBeDefined();
   });
 });

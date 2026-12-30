@@ -47,7 +47,7 @@ const BACKEND_NAME = 'Patch demo catalogue (in memory, writable)';
 const BACKEND_DESCRIPTION =
   'In-process Oxigraph, hydrated from the demo data graphs and never serialised. Writable, so '
   + 'applying a patch really changes it; ephemeral, so a restart puts it back. In process is also '
-  + 'what makes exact membership and multi-operation forking available — an HTTP backend would '
+  + 'what makes exact membership and multi-operation programs available — an HTTP backend would '
   + 'refuse query 8.';
 
 export interface PatchDemoSeedResult {

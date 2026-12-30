@@ -1,16 +1,10 @@
 /**
  * Reaching a backend as a {@link DeltaStore}.
  *
- * `packages/rdf-delta` asks for two read-only entry points and, optionally, an
- * exact membership test. In-process Oxigraph satisfies all three directly — the
- * package ships that adapter. This module is the other case: a backend reachable
- * only over SPARQL, where both entry points have to be built out of an
- * `ISparqlExecutor` and the membership test cannot be offered at all.
- *
- * That asymmetry is not an implementation detail, it is the honest difference
- * between the two backend kinds, and it is why in-process Oxigraph is the
- * reference target: only there can a quad carrying a blank node be asked about,
- * and only there can derive-and-apply happen under one lock.
+ * `packages/rdf-delta` asks for two read-only entry points and, optionally, the
+ * store itself. In-process Oxigraph gives all of them, and the package ships
+ * that adapter. This module is the other case: a backend that is reachable only
+ * over SPARQL, where both entry points are built out of an `ISparqlExecutor`.
  */
 
 import * as oxigraph from 'oxigraph';
@@ -35,17 +29,11 @@ type ResultTerm =
 /**
  * A {@link DeltaStore} over anything that speaks SPARQL.
  *
- * No `has`: naming a blank node in SPARQL text is impossible, so the exact
- * membership test cannot be honoured over this transport. Leaving it off is
- * what makes `packages/rdf-delta` fall back to its `VALUES`-batched existence
- * query and report `netEffectExact: false` where that is not enough — rather
- * than an adapter here quietly answering a question it cannot.
- *
- * No `fork` either, and for a blunter reason: forking means copying the dataset,
- * and dragging a remote store across the wire to preview one multi-operation
- * program is a cost nobody asked for. Such a program is refused by name here,
- * which is what the issue asks for — simulation where it is cheap, an honest
- * refusal where it is not.
+ * No `inPlace`: the store is in another process. SPARQL text cannot name a
+ * blank node, so a deletion that carries one cannot be checked, and the patch
+ * reports `netEffectExact: false`. A program whose operations read one another
+ * is refused by name, because its operations cannot be applied for a preview
+ * without other clients seeing them.
  */
 export function executorDeltaStore(executor: ISparqlExecutor): DeltaStore {
   return {
