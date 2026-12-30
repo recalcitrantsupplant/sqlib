@@ -139,7 +139,7 @@ The scripts in `test/` run in headless Chromium through Playwright.
 | `parity.mjs <dist> <server URL>` | The same calls to a server and to the Worker give the same status and body |
 | `site.mjs <site> <out> [route ...]` | Screens load with no error and no request to another origin |
 | `runs.mjs <site> <out> <route> ...` | Run works on each screen |
-| `etl.mjs <site> <out> <job name> ...` | The rail opens ETL, and each job runs as a guest and gives RDF |
+| `etl.mjs <site> <out> <job name> ...` | The rail opens ETL, each job runs as a guest and gives RDF, and the first job then opens with its own results |
 | `smoke.mjs <dist> [route ...]` | Starts the Worker and prints a few responses |
 | `duck.mjs <dist> <sql>` | Prints the rows the DuckDB adapter gives for one query |
 | `compare.mjs <site A> <site B>` | Times app start and screen changes on two deployments |

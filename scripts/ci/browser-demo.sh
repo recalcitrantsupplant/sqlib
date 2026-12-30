@@ -14,7 +14,8 @@ source "$(dirname "$0")/lib.sh"
 #    be logged.
 # 4. browser/test/etl.mjs opens the ETL screen from the rail and runs both Rail
 #    jobs as a guest. Each must complete with rows and RDF, and load nothing
-#    from another origin except duckdb-wasm.
+#    from another origin except duckdb-wasm. Opening the first job again must
+#    show its own recorded run in place of the last job's results.
 # 5. browser/test/map.mjs opens the map page and reads the Rail OGC API
 #    Features collections: both lists, the next page and a name filter.
 # 6. browser/test/first-load.mjs opens each screen fresh with the CPU slowed.
