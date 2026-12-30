@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.1](https://github.com/recalcitrantsupplant/sqlib/compare/v0.5.0...v0.5.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **api:** give the release as a doap:Version node in the EARL report ([#323](https://github.com/recalcitrantsupplant/sqlib/issues/323)) ([9749475](https://github.com/recalcitrantsupplant/sqlib/commit/9749475d122889a0ee82a3ff6d876d420e1e0891))
+* **browser:** add _implicitHeader to the node:http shim ([#339](https://github.com/recalcitrantsupplant/sqlib/issues/339)) ([09b722f](https://github.com/recalcitrantsupplant/sqlib/commit/09b722f584682289451d67305845ca795493264a))
+* **demo:** show the ETL screen in the browser demo, and let a guest run it ([#333](https://github.com/recalcitrantsupplant/sqlib/issues/333)) ([447da26](https://github.com/recalcitrantsupplant/sqlib/commit/447da26fcf59a354dca637f3edff0922d5fdda86))
+* **web:** clear the last ETL run when another job opens ([#338](https://github.com/recalcitrantsupplant/sqlib/issues/338)) ([77528be](https://github.com/recalcitrantsupplant/sqlib/commit/77528bede74074a24128183900de0a36ebabc375))
+
 ## [0.5.0](https://github.com/recalcitrantsupplant/sqlib/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 
