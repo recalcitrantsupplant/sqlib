@@ -190,9 +190,8 @@ RUN if [ "$WITH_ASSISTANT" = "false" ]; then \
 # with a 404 in somebody's ingestion, weeks later (issue #468). Two seconds at
 # build time turns that into a failed build with a reason attached.
 #
-# Checked here rather than by running the image: `docker run` is broken on the
-# CI runner (see the note in scripts/ci/docker-build-push.sh), so a build step
-# is what CI can actually execute.
+# A build step does the check, so every build of the image runs it, in CI and
+# locally.
 RUN cd /app/packages/api && node --input-type=module -e "\
 import { DuckDBInstance } from '@duckdb/node-api'; \
 const instance = await DuckDBInstance.create(':memory:'); \

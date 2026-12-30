@@ -104,7 +104,7 @@ visitor.
 | --- | --- |
 | Writes | With no `site.json`, auth is off. `site-config.mjs` sets `SQLIB_READ_ONLY=false`, `SQLIB_DEMO_WRITABLE=true` in demo mode (see `src/config/demoMode.ts`), and `SQLIB_AUTH_ALLOW_LIBRARY_CREATE=all` |
 | Grants | `demo-grants.mjs` adds write and delete on every library in the grants file, and ad hoc updates on every backend in it |
-| ETL | Open to every visitor in a demo, because duckdb-wasm runs the SQL in their browser. On a server, ETL SQL stays administrator-only |
+| ETL | Open to every visitor in a demo, because duckdb-wasm runs the SQL in their browser. `site-config.mjs` sets `FEATURE_PLAYGROUND_ETL` to the value of `FEATURE_ETL`, because Run on a writable site calls the playground route. On a server, ETL SQL stays administrator-only |
 | Storage | The Worker keeps its SQLite databases in OPFS (the `opfs-sahpool` VFS) |
 | A new library or settings | The Worker keeps the SHA-256 of the library file and `site.json` the stored databases came from. When the site ships a different one, it deletes them and starts again |
 | Reset | "Reset library" in the "Library in this browser" menu deletes them, and any opened file, and reloads |
@@ -132,13 +132,14 @@ demo's script) writes a read-only site instead.
 ## Tests
 
 The scripts in `test/` run in headless Chromium through Playwright.
-`scripts/ci/browser-demo.sh` runs the first three in CI.
+`scripts/ci/browser-demo.sh` runs the first four in CI.
 
 | Script | Checks |
 | --- | --- |
 | `parity.mjs <dist> <server URL>` | The same calls to a server and to the Worker give the same status and body |
 | `site.mjs <site> <out> [route ...]` | Screens load with no error and no request to another origin |
 | `runs.mjs <site> <out> <route> ...` | Run works on each screen |
+| `etl.mjs <site> <out> <job name> ...` | The rail opens ETL, each job runs as a guest and gives RDF, and the first job then opens with its own results |
 | `smoke.mjs <dist> [route ...]` | Starts the Worker and prints a few responses |
 | `duck.mjs <dist> <sql>` | Prints the rows the DuckDB adapter gives for one query |
 | `compare.mjs <site A> <site B>` | Times app start and screen changes on two deployments |

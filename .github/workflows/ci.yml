@@ -2,31 +2,16 @@
 # All real logic lives there so it is runnable locally (`bash scripts/ci/all.sh`)
 # and debuggable without GitHub Actions or `act`.
 #
-# Runs on a self-hosted Linux runner, because hosted runners are not available
-# to this account at the moment. A single self-hosted box changes two things
-# that the rest of this file depends on:
-#   * No `cache: pnpm` on setup-node. That option does not cache to the machine
-#     — it round-trips the pnpm store as a ~170MB tarball through GitHub's cache
-#     service. On a blank VM that beats re-fetching every package from npm; here
-#     the store is already on disk and persists between runs, so the round-trip
-#     is pure overhead. scripts/ci/pnpm-store.sh does the part that actually
-#     matters: it points PNPM_HOME at a store outliving pnpm/action-setup's
-#     ~/setup-pnpm, which is recreated (and so refetched from npm) every job.
-#   * One runner means one job at a time. Jobs queue rather than fan out, so the
-#     useful lever is fewer, fatter jobs — hence the unsharded `test` below.
+# Every job runs on a GitHub-hosted runner: a new virtual machine for each job,
+# which GitHub deletes afterwards. This repository is public, so a pull request
+# from a fork can run code in CI. Do not use a self-hosted runner here, for any
+# event. A pull request runs the workflow file from its own branch, so a
+# condition on `runs-on` does not keep fork code off a registered runner.
 #
-# A self-hosted runner executes job steps directly on the machine: not a
-# sandbox, state persists between runs, and the job can reach whatever that
-# machine can reach. That is why `runs-on` below is an expression rather than a
-# constant. A push, or a pull request from a branch in this repository, runs on
-# the self-hosted box — those come from someone who already has write access,
-# which is strictly more power than running a job. A pull request from a fork
-# runs on a GitHub-hosted runner instead, so code from outside never executes
-# here. Nobody can turn that off by forgetting a repository setting.
-#
-# The fork path pays for itself with a cold pnpm store, since the machine's
-# warm one is not there. Making `cache: pnpm` conditional would mean duplicating
-# every `setup-node` step, which costs more than a slow run on a rare fork PR.
+# Two results of a new machine for each job:
+#   * `cache: pnpm` on setup-node restores the pnpm store from GitHub's cache.
+#     Without it, each job downloads every package from npm.
+#   * Jobs run at the same time, so the run takes as long as its slowest job.
 name: CI
 
 on:
@@ -42,9 +27,7 @@ concurrency:
 jobs:
   # Required gate: lint + build (build also typechecks). Green day one.
   verify:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,7 +36,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: bash scripts/ci/pnpm-store.sh
+          cache: pnpm
       - run: bash scripts/ci/install.sh
       - run: bash scripts/ci/lint.sh
       # Fails on a high or critical advisory in pnpm-lock.yaml. See the script.
@@ -76,17 +59,10 @@ jobs:
 
   # Unit tests, all packages, affected-aware. Green — safe to require as a gate.
   #
-  # Unsharded. The four-way shard matrix only pays off on runners that genuinely
-  # run at once; on a single box the shards queue instead, and pay four installs
-  # to do it. One job does all of that work — scripts/ci/test.sh runs everything
-  # when SHARD is unset.
-  #
-  # If a second runner is ever registered, restore the matrix — the script still
-  # honours SHARD=n/N.
+  # One job, not a shard matrix: `browser-demo` takes longer, so shards would
+  # not shorten the run. scripts/ci/test.sh accepts SHARD=n/N if that changes.
   test:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,7 +71,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: bash scripts/ci/pnpm-store.sh
+          cache: pnpm
       - run: bash scripts/ci/install.sh
       - run: bash scripts/ci/test.sh
 
@@ -104,9 +80,7 @@ jobs:
   # changes an outcome fails here or in `test`. No pnpm install: the goldens
   # are a committed file. See scripts/ci/dotnet.sh.
   dotnet:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -118,48 +92,42 @@ jobs:
 
   # Seeds the Rail demo in demo/ from its manifests. See scripts/ci/demo.sh.
   demo:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: bash scripts/ci/pnpm-store.sh
+          cache: pnpm
       - run: bash scripts/ci/install.sh
       - run: bash scripts/ci/demo.sh
 
   # Builds the Rail demo as a static site with the API in a browser Worker, and
   # compares it with the server in headless Chromium. See scripts/ci/browser-demo.sh.
   browser-demo:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: bash scripts/ci/pnpm-store.sh
+          cache: pnpm
       - run: bash scripts/ci/install.sh
       - run: bash scripts/ci/browser-demo.sh
 
   # OGC API Features Part 1, with the OGC's own CITE suite in Docker, against
   # the plain starter set. See scripts/ci/ogc-cite.sh.
   ogc-cite:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: bash scripts/ci/pnpm-store.sh
+          cache: pnpm
       - run: bash scripts/ci/install.sh
       - run: bash scripts/ci/ogc-cite.sh
 
@@ -168,9 +136,7 @@ jobs:
   # the PR pipeline built the image — `verify` and `test` never touch the
   # Dockerfile. This is the gate that would have caught it.
   image:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: bash scripts/ci/docker-build-push.sh # PUSH unset: build only
@@ -180,9 +146,7 @@ jobs:
   # dependency that needs a build step the image does not run — is invisible to
   # every other job here.
   web-image:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: bash scripts/ci/docker-build-push-web.sh # PUSH unset: build only
@@ -190,9 +154,7 @@ jobs:
   # Same gate for the static site image (Dockerfile.static), which builds the
   # API for the browser as well as the web app.
   static-image:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: bash scripts/ci/docker-build-push-static.sh # PUSH unset: build only
@@ -202,22 +164,18 @@ jobs:
   # workspace package and DuckDB's native binding into the image, and that each
   # command runs there on the sample files.
   cli-image:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: bash scripts/ci/docker-build-cli.sh
 
-  # Auto-merge green Dependabot patch/minor bumps. `needs` is the real gate:
-  # this repo is private on the free plan, so branch protection / required
-  # checks are unavailable and nothing else stops a red PR from being merged.
+  # Auto-merge green Dependabot patch/minor bumps. `needs` is the only gate: the
+  # ruleset of `main` requires a pull request but no status check, so nothing
+  # else stops the merge of a red PR.
   dependabot-automerge:
     needs: [verify, test, dotnet, image, web-image, static-image, cli-image, e2e]
     if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     # Dependabot-triggered runs get a read-only token by default; these two
     # scopes are what let the merge (and branch delete) go through.
     permissions:
@@ -241,7 +199,7 @@ jobs:
   lockfile-refresh-automerge:
     needs: [verify, test, dotnet, image, web-image, static-image, cli-image, e2e]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/deps/lockfile-refresh'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
@@ -261,9 +219,7 @@ jobs:
   # suite (issue #261), which needs no preview build of its own but does need
   # the topological build below for packages/runtime's built bundle.
   e2e:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     # ETL ships off by default (issue #132), and so does the rule-tuples
     # extension — deliberately, since SRL written with TUPLE( … ) in it cannot be
     # read by conformant SHACL 1.2 tooling, so a build that did not ask for the
@@ -276,11 +232,9 @@ jobs:
     # elements that were never rendered.
     #
     # The API address is baked in the same way. No API runs in e2e, but a
-    # request a spec does not mock still goes there, and the runner shares a
-    # machine with local development on 3000–3015 — a dev API on :3000 once held
-    # the live-update stream open and timed out every spec waiting on
-    # `networkidle`. So it points at a port nothing listens on, the default in
-    # packages/web/tests/e2e/api-origin.ts, which the specs mock against.
+    # request a spec does not mock still goes there. So it points at a port that
+    # nothing listens on, the default in packages/web/tests/e2e/api-origin.ts,
+    # which the specs mock against.
     env:
       FEATURE_ETL: 'true'
       FEATURE_PLAYGROUND_ETL: 'true'
@@ -294,7 +248,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: bash scripts/ci/pnpm-store.sh
+          cache: pnpm
       - run: bash scripts/ci/install.sh
       # Playwright serves the built app, and the web build needs contracts/types
       # compiled to dist/ first — hence the full topological build.

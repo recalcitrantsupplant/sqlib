@@ -30,7 +30,7 @@ import { getPrefix } from '../lib/id.js';
 import {
   authOf,
   containerRefsOf,
-  requireAdmin,
+  requireEtlSqlAccess,
   requireLibraryMode,
   resolveOwningLibrary,
 } from './enforce.js';
@@ -91,6 +91,10 @@ export interface EntityGuardOptions {
    * `/preview` is the case this exists for — it takes arbitrary DuckDB SQL,
    * which is a host filesystem primitive, so being exempt from resolution left
    * it open to any principal at all (issue #132).
+   *
+   * A one-visitor demo (`isOneVisitorDemo`) lets every caller through, as it
+   * does on the other routes that take ETL SQL: the host is the visitor's own
+   * browser.
    *
    * Checked before `exemptSuffixes`, so a path in both is admin-only.
    */
@@ -249,7 +253,7 @@ export function registerEntityAuthGuard(
     // also unresolvable, which is exactly the shape ETL's /preview has.
     for (const suffix of options.adminSuffixes ?? []) {
       if (path.endsWith(suffix)) {
-        requireAdmin(request, `${path}`);
+        requireEtlSqlAccess(request, `${path}`);
         return;
       }
     }

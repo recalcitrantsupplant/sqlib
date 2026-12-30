@@ -38,6 +38,9 @@ fi
   set -a
   # shellcheck disable=SC1091
   . "${root}/demo/server.env"
+  # A writable site shows the ETL screen when ETL is on, as site-config.mjs
+  # sets it for the API. A read-only site does so without this flag.
+  if [ "${SQLIB_BROWSER_READ_ONLY:-}" != "true" ]; then FEATURE_PLAYGROUND_ETL="${FEATURE_ETL}"; fi
   set +a
   sh "${root}/scripts/build-static-site.sh" "${out}"
 )

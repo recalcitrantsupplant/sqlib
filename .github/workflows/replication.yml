@@ -7,8 +7,7 @@
 # Not a required check on purpose. A required check from a path-filtered
 # workflow that did not run stays "expected" forever and blocks every other PR.
 #
-# Same runner rule as ci.yml: pushes and same-repo PRs on the self-hosted box,
-# fork PRs on a GitHub-hosted runner.
+# Runs on a GitHub-hosted runner, for the reason in the header of ci.yml.
 name: Replication
 
 on:
@@ -40,9 +39,7 @@ concurrency:
 
 jobs:
   emulators:
-    runs-on: ${{ github.event.pull_request.head.repo.fork
-      && fromJSON('["ubuntu-latest"]')
-      || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -50,13 +47,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      # Builds MinIO and fake-gcs-server at pinned versions on the first run;
-      # the binaries are cached in ~/.cache/sqlib-it after that.
+          cache: pnpm
+      # The test builds MinIO and fake-gcs-server at pinned versions into
+      # ~/.cache/sqlib-it. The versions are in the script, so its hash is the key.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/sqlib-it
+          key: sqlib-it-${{ runner.os }}-${{ hashFiles('scripts/ci/litestream-it.sh') }}
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26'
           cache: false
-      - run: bash scripts/ci/pnpm-store.sh
       - run: bash scripts/ci/install.sh
       - run: pnpm --filter "@sparql-query-lib/api..." build
       - run: bash scripts/ci/litestream-it.sh

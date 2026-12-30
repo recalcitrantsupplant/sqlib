@@ -42,7 +42,7 @@
   },
   "dependencies": {
     "@sparql-query-lib/srl": "workspace:*",
-    "oxigraph": "^0.5.13"
+    "oxigraph": "^0.5.14"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

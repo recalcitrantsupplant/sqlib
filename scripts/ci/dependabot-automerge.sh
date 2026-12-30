@@ -3,19 +3,13 @@ source "$(dirname "$0")/lib.sh"
 
 # Auto-merge Dependabot bumps that CI has already proven green.
 #
-# IMPORTANT: this repo is private on the free plan, so branch protection and
-# required status checks are unavailable (the API returns 403). That means the
-# calling job's `needs: [verify, test, image]` is the ONLY gate keeping a red PR
-# from merging. If you ever call this from a job that does not depend on all
-# three, you have removed the safety net.
+# IMPORTANT: the ruleset of `main` requires a pull request but no status check.
+# The `needs` list of the calling job in ci.yml is therefore the only gate that
+# keeps a red PR from merging. Do not call this from a job without that list.
 #
 # `image` is in that list because of a specific failure: a Docker base-image
 # bump merged itself green and broke every publish afterwards, since nothing in
 # the PR pipeline built the image.
-#
-# Note also that `e2e` does not run on pull requests (it is workflow_dispatch
-# only), so "green" here means lint + typecheck + build + unit tests + a
-# successful image build.
 #
 # Inputs (all via env, supplied by ci.yml from dependabot/fetch-metadata):
 #   PR_URL            the pull request to merge

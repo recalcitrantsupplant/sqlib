@@ -12,9 +12,13 @@ source "$(dirname "$0")/lib.sh"
 #    anything from another origin.
 # 3. browser/test/runs.mjs presses Run on a query and a group. No error may
 #    be logged.
-# 4. browser/test/map.mjs opens the map page and reads the Rail OGC API
+# 4. browser/test/etl.mjs opens the ETL screen from the rail and runs both Rail
+#    jobs as a guest. Each must complete with rows and RDF, and load nothing
+#    from another origin except duckdb-wasm. Opening the first job again must
+#    show its own recorded run in place of the last job's results.
+# 5. browser/test/map.mjs opens the map page and reads the Rail OGC API
 #    Features collections: both lists, the next page and a name filter.
-# 5. browser/test/first-load.mjs opens each screen fresh with the CPU slowed.
+# 6. browser/test/first-load.mjs opens each screen fresh with the CPU slowed.
 #    No screen may show an empty, missing, none or zero line while it loads
 #    that is gone once it has settled.
 
@@ -48,10 +52,11 @@ log "browser-demo: starting the server on the same store"
 port="$(free_port)"
 (
   set -a; . demo/server.env; set +a
-  # Writable, with the browser build's grants, as the Worker runs.
+  # Writable, with the browser build's grants and flags, as the Worker runs.
   node packages/api/browser/demo-grants.mjs demo/grants.ttl > "$OUT/grants.ttl"
   export NODE_ENV=production PORT="$port" \
     SQLIB_READ_ONLY=false SQLIB_DEMO_WRITABLE=true SQLIB_AUTH_ALLOW_LIBRARY_CREATE=all \
+    FEATURE_PLAYGROUND_ETL="$FEATURE_ETL" \
     LIBRARY_STORAGE_DIR="$OUT/state/store" ETL_OUTPUT_DIR="$OUT/state/etl-output" \
     OXIGRAPH_STORAGE_DIR="$OUT/state/oxigraph" SQLIB_AUTH_STORE_DIR="$OUT/state/auth" \
     SQLIB_DEMO_PEOPLE="$REPO_ROOT/demo/people.json" SQLIB_AUTH_SEED_GRANTS="$OUT/grants.ttl"
@@ -79,6 +84,9 @@ log "browser-demo: running a query and a group"
 node browser/test/runs.mjs "$OUT/site" "$OUT/shots" \
   /queries/urn%3Asqlib%3Aquery%3Arail-departures-from-station \
   /queryGroups/urn%3Asqlib%3Agroup%3Arail-one-change-away
+
+log "browser-demo: running the ETL jobs from the rail"
+node browser/test/etl.mjs "$OUT/site" "$OUT/shots" "Stations from a CSV" "Departures from two CSVs"
 
 log "browser-demo: reading the OGC collections on the map page"
 node browser/test/map.mjs "$OUT/site" "$OUT/shots"

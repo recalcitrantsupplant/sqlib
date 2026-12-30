@@ -23,20 +23,12 @@ else
   FILTER=(--filter "...[$base]" --filter "$ROOT_PROJECT")
 fi
 
-# This runner is 2 vCPU / 7.75 GiB — the private-repo free-plan box, not the
-# 4-vCPU standard one — so the api suite's ~117s of CPU work gets two threads.
-# The same suite pinned to the same 2-thread shape on a Ryzen 7600 runs in 105s
-# against the runner's 235s: a ~2x per-core difference that accounts for the
-# whole local-vs-CI gap. Nothing pathological, just a small machine.
+# The work is CPU-bound. SHARD=n/N splits it over several machines; ci.yml runs
+# it as one job, because another job takes longer.
 #
-# Hence SHARD=n/N (see ci.yml's matrix): the work is CPU-bound on a box that
-# cannot be made faster, so the only lever is more boxes.
-#
-# Deliberately NOT setting --maxWorkers here. Oversubscribing to 4 looked like a
-# 19% win in one run, but that was variance (the flag was being swallowed by pnpm
-# at the time and never reached vitest). When it did take effect it pushed
-# index.bootstrap.test.ts — 2.95s locally — past vitest's 5s default timeout on a
-# contended 2-vCPU box. Autodetect is both faster and not on the edge of a cliff.
+# Deliberately NOT setting --maxWorkers. On a 2-vCPU machine, 4 workers pushed
+# index.bootstrap.test.ts (2.95 s locally) past vitest's 5 s default timeout.
+# Autodetect was faster there and passed.
 VITEST_ARGS=()
 
 # --passWithNoTests because a shard of a small package (mcp-server has one test

@@ -294,9 +294,11 @@
                   ref="titleInput"
                   class="details__input"
                   type="text"
-                  :value="nb.notebook.value.title"
+                  :value="typedTitle ?? nb.notebook.value.title"
                   data-testid="notebook-title"
-                  @change="setTitle(($event.target as HTMLInputElement).value)"
+                  @input="typedTitle = ($event.target as HTMLInputElement).value"
+                  @change="commitTypedTitle"
+                  @blur="typedTitle = null"
                 />
                 <span class="details__label">Library</span>
                 <span class="details__value">{{ activeLibrary?.name ?? '—' }}</span>
@@ -700,6 +702,12 @@ async function createDocument() {
 }
 
 const titleInput = ref<HTMLInputElement | null>(null);
+/**
+ * The name while it is typed, before Enter or leaving the box commits it. The
+ * autosave re-renders this page 500 ms after an edit, and a render writes the
+ * bound value back into the box.
+ */
+const typedTitle = ref<string | null>(null);
 
 /** Open the Details tab; with `focusName`, put the cursor in the name with it selected. */
 async function showDetails(focusName = false) {
@@ -821,6 +829,11 @@ watch(
 function openPicker(kind: NotebookTarget['kind']) {
   insertKind.value = kind;
   insertOpen.value = true;
+}
+
+function commitTypedTitle(event: Event) {
+  typedTitle.value = null;
+  setTitle((event.target as HTMLInputElement).value);
 }
 
 function setTitle(title: string) {
