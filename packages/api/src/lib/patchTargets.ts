@@ -25,7 +25,6 @@ import { HttpSparqlExecutor } from '../server/HttpSparqlExecutor.js';
 import { OxigraphSparqlExecutor } from '../server/OxigraphSparqlExecutor.js';
 import type { ISparqlExecutor } from '../server/ISparqlExecutor.js';
 import { executorDeltaStore, oxigraphDeltaStore } from './deltaStore.js';
-import { oxigraphSupportsUpdateDataset } from './oxigraphUpdateDataset.js';
 
 /** Raised when a backend cannot host patches at all. */
 export class PatchTargetError extends Error {
@@ -123,12 +122,10 @@ export async function resolvePatchTarget(backendId: string): Promise<PatchTarget
 function storeTarget(backendId: string, store: oxigraph.Store, readOnly = false): PatchTarget {
   return {
     backendId,
-    // The factory is what makes multi-operation programs previewable here: a
-    // program whose later operation reads what an earlier one wrote is derived
-    // against a throwaway copy of this store. HTTP backends get no factory and
-    // keep the refusal, because copying a remote dataset to preview a write is
-    // not a trade anyone would want made on their behalf.
-    deltaStore: oxigraphDeltaStore(store, { createStore: () => new oxigraph.Store(), supportsUpdateDataset: oxigraphSupportsUpdateDataset() }),
+    // A program whose later operation reads what an earlier one wrote is derived
+    // on this store: its operations are applied and taken back in one
+    // synchronous call. An HTTP backend cannot do that, and refuses the program.
+    deltaStore: oxigraphDeltaStore(store),
     executor: new OxigraphSparqlExecutor(store),
     store,
     readOnly,

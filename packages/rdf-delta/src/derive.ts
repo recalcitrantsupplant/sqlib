@@ -18,9 +18,8 @@
  * The same arithmetic composes a *program*, because it is stated over sets and
  * not over one operation: an operation that removes what an earlier one added
  * cancels it, and the accumulator below does exactly that. What it cannot do on
- * its own is let operation N *see* what N−1 wrote — for that the program is
- * replayed on a fork, and everything else here is unchanged. See
- * `simulationFor`.
+ * its own is let operation N *see* what N−1 wrote. A store in the same process
+ * lets it: `inPlace.ts` applies the operations and takes them back.
  */
 
 import { UnsupportedUpdateError } from './errors.js';
@@ -28,15 +27,20 @@ import {
   QuadSet,
   graphIri,
   quadHasBlankNode,
+  quadKey,
   termToNTriples,
   withGraph,
   type QuadLike,
+  type TermLike,
 } from './terms.js';
-import { planUpdate, type OperationPlan, type QuadOperationPlan, type TemplatePart } from './plan.js';
-import { graphOperationEffect, type GraphOperationRecord } from './graphOps.js';
-import type { DeltaDataset, DeltaStore, SimulationStore } from './deltaStore.js';
+import { planUpdate, type GraphOperationPlan, type OperationPlan, type QuadOperationPlan, type TemplatePart } from './plan.js';
+import { graphOperationEffect, type GraphOperationRecord, type GraphOpOptions } from './graphOps.js';
+import { templateOperations } from './compiledUpdate.js';
+import { replay, templateStep, type InPlaceStore, type ReplayStep } from './inPlace.js';
+import { oxigraphDatasetOptions } from './oxigraph.js';
+import type { DeltaDataset, DeltaStore } from './deltaStore.js';
 
-export type { DeltaStore, SimulationStore } from './deltaStore.js';
+export type { DeltaStore } from './deltaStore.js';
 
 /** The ground effect of one update, computed without running it. */
 export interface Patch {
@@ -50,7 +54,7 @@ export interface Patch {
   containsBlankNodes: boolean;
   /**
    * False when a blank-node-bearing deletion candidate could not be tested for
-   * membership (a store with no `has`), or when a graph-management operation
+   * membership (a store with no `inPlace`), or when a graph-management operation
    * was counted rather than enumerated — in both cases the quad sets are not
    * the whole truth about what an observer would see change.
    */
@@ -97,71 +101,109 @@ export async function derivePatch(
   store: DeltaStore,
   options: DeriveOptions = {},
 ): Promise<Patch> {
-  const { operations } = planUpdate(updateString);
-  if (operations.length === 0) {
-    return emptyPatch();
-  }
-
   const graphOptions = {
     enumerate: options.enumerateGraphOps === true,
     cap: options.enumerationCap ?? DEFAULT_ENUMERATION_CAP,
   };
-
   const dataset = options.dataset && (options.dataset.defaultGraphs !== undefined || options.dataset.namedGraphs !== undefined)
     ? options.dataset
     : undefined;
 
-  const simulation = await simulationFor(operations, store);
-  try {
-    if (simulation && dataset && !simulation.supportsUpdateDataset) {
-      throw new UnsupportedUpdateError(
-        'This program has to be simulated on a copy of the store, and the copy cannot apply a dataset '
-          + 'to an update. Run it without defaultGraphs and namedGraphs, or split it into one operation per request.',
-      );
-    }
-    return await run(operations, simulation ?? store, simulation, graphOptions, dataset);
-  } finally {
-    await simulation?.close?.();
-  }
+  if (store.inPlace) return deriveOnStore(updateString, store.inPlace, graphOptions, dataset);
+
+  const { operations } = planUpdate(updateString);
+  refuseInteraction(operations);
+  return run(operations, store, graphOptions, dataset);
 }
 
 /**
- * A private copy of the store, when the program needs one.
+ * Derive on a store in the same process.
  *
- * Only a program whose operations *interact* does: a single operation reads the
- * store exactly once, and a program of ground operations (`INSERT DATA` /
- * `DELETE DATA` sequences) composes by set arithmetic alone. Anything else has
- * an operation whose result depends on what its predecessors wrote, and the only
- * faithful way to derive it is to let them write.
- *
- * A store that cannot fork keeps the refusal it had before simulation existed —
- * naming the offending operation, because "unsupported" without a position is
- * not something a caller can act on.
+ * Nothing here may be asynchronous: between two operations the store holds the
+ * state in the middle of the program, and other callers must not read it.
  */
-async function simulationFor(
-  operations: readonly OperationPlan[],
-  store: DeltaStore,
-): Promise<SimulationStore | undefined> {
-  if (operations.length < 2) return undefined;
-  const index = operations.findIndex((operation) => !operation.ground);
-  if (index === -1) return undefined;
+function deriveOnStore(
+  updateString: string,
+  store: InPlaceStore<QuadLike>,
+  graphOptions: GraphOpOptions,
+  dataset: DeltaDataset | undefined,
+): Patch {
+  const operations = templateOperations(updateString);
+  const graphOps: GraphOperationRecord[] = [];
+  const readOptions = oxigraphDatasetOptions(dataset);
+  let rawInsertCount = 0;
+  let rawDeleteCount = 0;
 
-  if (!store.fork) {
-    throw new UnsupportedUpdateError(
-      `Operation ${index + 1} of ${operations.length} reads the store (${operations[index]!.form}), ` +
-        'and would have to be previewed against the state the earlier operations leave behind. ' +
-        'This backend cannot be forked, so multi-operation programs are supported here only when ' +
-        'every operation is ground.',
-    );
-  }
-  return store.fork();
+  const effectOf = (plan: GraphOperationPlan, options: GraphOpOptions) => {
+    const reads = graphOperationEffect(plan, options);
+    let next = reads.next();
+    while (!next.done) {
+      next = reads.next(
+        'select' in next.value
+          ? (store.query(next.value.select) as Map<string, TermLike>[]).map((row) => Object.fromEntries(row))
+          : (store.query(next.value.construct) as QuadLike[]),
+      );
+    }
+    return next.value;
+  };
+
+  const steps = operations.map((operation, index) => (): ReplayStep<QuadLike> => {
+    if (!('kind' in operation)) {
+      const step = templateStep(store, operation, undefined, readOptions);
+      rawDeleteCount += step.deletes.size;
+      rawInsertCount += step.inserts.size;
+      return step;
+    }
+    let effect = effectOf(operation, graphOptions);
+    graphOps.push(effect.record);
+    rawDeleteCount += effect.rawDeletes.length;
+    rawInsertCount += effect.rawInserts.length;
+    const unrecorded = !effect.record.enumerated;
+    const reader = operations.slice(index + 1).some((later) => 'kind' in later || later.select !== null);
+    if (unrecorded && reader) {
+      // Later operations read the result, so the quads are needed although the
+      // patch gives only their number.
+      if (operation.form === 'load') {
+        throw new UnsupportedUpdateError(
+          `Operation ${index + 1} of ${operations.length} is LOAD, and a later operation reads the store. The document is outside the store, so the result cannot be derived.`,
+        );
+      }
+      effect = effectOf(operation, { enumerate: true, cap: Infinity });
+    }
+    const keyed = (quads: QuadLike[]) => new Map(quads.map((quad) => [quadKey(quad), quad]));
+    return { deletes: keyed(effect.rawDeletes), inserts: keyed(effect.rawInserts), unrecorded };
+  });
+
+  const { deletions, additions } = replay(store, steps);
+  return toPatch({ deletions, additions, rawDeleteCount, rawInsertCount, netEffectExact: true, graphOps });
+}
+
+/**
+ * Refuse a program in which an operation reads the store after another one
+ * wrote to it.
+ *
+ * A single operation reads the store once, and a program of ground operations
+ * (`INSERT DATA` / `DELETE DATA`) composes by set arithmetic alone. For any
+ * other program, each operation has to be derived on the state that the earlier
+ * ones left, and a store that only answers SPARQL cannot be put in that state
+ * for a preview.
+ */
+function refuseInteraction(operations: readonly OperationPlan[]): void {
+  if (operations.length < 2) return;
+  const index = operations.findIndex((operation) => !operation.ground);
+  if (index === -1) return;
+  throw new UnsupportedUpdateError(
+    `Operation ${index + 1} of ${operations.length} reads the store (${operations[index]!.form}), ` +
+      'and would have to be previewed against the state the earlier operations leave behind. ' +
+      'This backend is not in the same process, so multi-operation programs are supported here only when ' +
+      'every operation is ground.',
+  );
 }
 
 async function run(
   operations: readonly OperationPlan[],
   store: DeltaStore,
-  simulation: SimulationStore | undefined,
-  graphOptions: { enumerate: boolean; cap: number },
+  graphOptions: GraphOpOptions,
   dataset: DeltaDataset | undefined,
 ): Promise<Patch> {
   const additions = new QuadSet();
@@ -180,9 +222,13 @@ async function run(
     let deletesKnownPresent = false;
 
     if (operation.kind === 'graph') {
-      const effect = await graphOperationEffect(operation, store, graphOptions);
+      const reads = graphOperationEffect(operation, graphOptions);
+      let next = reads.next();
+      while (!next.done) {
+        next = reads.next('select' in next.value ? await store.select(next.value.select) : await store.construct(next.value.construct));
+      }
+      const effect = next.value;
       graphOps.push(effect.record);
-      netEffectExact &&= effect.record.enumerated;
       rawDeletes = effect.rawDeletes;
       rawInserts = effect.rawInserts;
       deletesKnownPresent = effect.record.enumerated;
@@ -222,62 +268,39 @@ async function run(
       }
       if (absent.has(quad)) additions.add(quad);
     }
-
-    // Advance the copy before deriving the next operation. The operation as
-    // written, not the diff just derived: only the original text carries the
-    // effects the diff deliberately leaves out — an empty graph created, a
-    // graph operation that was counted rather than enumerated.
-    if (simulation) await simulation.update(operation.text, dataset ? { dataset } : undefined);
   }
 
-  const additionQuads = additions.values();
-  const deletionQuads = deletions.values();
-  const containsBlankNodes = [...additionQuads, ...deletionQuads].some(quadHasBlankNode);
+  return toPatch({
+    deletions: deletions.values(),
+    additions: additions.values(),
+    rawDeleteCount,
+    rawInsertCount,
+    netEffectExact,
+    graphOps,
+  });
+}
+
+type PatchParts = Pick<Patch, 'deletions' | 'additions' | 'rawDeleteCount' | 'rawInsertCount' | 'netEffectExact' | 'graphOps'>;
+
+function toPatch({ deletions, additions, rawDeleteCount, rawInsertCount, netEffectExact, graphOps }: PatchParts): Patch {
+  const containsBlankNodes = [...additions, ...deletions].some(quadHasBlankNode);
   const unexpressed = graphOps.some((record) => !record.enumerated);
 
-  if (simulation && containsBlankNodes) {
-    // The fork is a copy, and a copy relabels blank nodes: a deletion carrying
-    // one would name a node in the copy rather than in the store, and an
-    // addition would mint a fresh node where the program meant to reuse the
-    // store's. Neither is a patch anyone should be handed.
-    throw new UnsupportedUpdateError(
-      'This program has to be simulated on a copy of the store, and its patch carries blank nodes, ' +
-        'whose labels belong to the copy rather than to the store. Split the program, or write it ' +
-        'so the operations do not read one another.',
-    );
-  }
-
   return {
-    additions: additionQuads,
-    deletions: deletionQuads,
-    additionCount: additionQuads.length,
-    deletionCount: deletionQuads.length,
+    additions,
+    deletions,
+    additionCount: additions.length,
+    deletionCount: deletions.length,
     rawInsertCount,
     rawDeleteCount,
     containsBlankNodes,
-    netEffectExact,
+    netEffectExact: netEffectExact && !unexpressed,
     applyMode: unexpressed ? 'graph-ops' : containsBlankNodes ? 'store' : 'ground-sparql',
     // An unexpressed graph operation has no inverse in the quad sets either:
     // re-inserting what a counted DROP removed is not something this patch can
     // describe, because it never recorded what was removed.
     revertible: !containsBlankNodes && !unexpressed,
     graphOps,
-  };
-}
-
-function emptyPatch(): Patch {
-  return {
-    additions: [],
-    deletions: [],
-    additionCount: 0,
-    deletionCount: 0,
-    rawInsertCount: 0,
-    rawDeleteCount: 0,
-    containsBlankNodes: false,
-    netEffectExact: true,
-    applyMode: 'ground-sparql',
-    revertible: true,
-    graphOps: [],
   };
 }
 
@@ -331,13 +354,6 @@ async function existing(
 ): Promise<{ set: QuadSet; exact: boolean }> {
   const set = new QuadSet();
   if (candidates.length === 0) return { set, exact: true };
-
-  if (store.has) {
-    for (const quad of candidates) {
-      if (await store.has(quad)) set.add(quad);
-    }
-    return { set, exact: true };
-  }
 
   let exact = true;
   const groundable: QuadLike[] = [];

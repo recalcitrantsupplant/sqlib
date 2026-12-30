@@ -426,13 +426,11 @@ update's dataset as a read dataset (`SparqlQueryOptions.dataset`). Nothing adds
   `POST /patches/preview`). `planUpdate` (`rdf-delta/src/plan.ts`) turns each
   operation into `CONSTRUCT` queries. `derivePatch` gets a `dataset` option,
   and `DeltaStore.construct` and `DeltaStore.select` get an options argument
-  that carries it. The membership checks for deletions (`has`, and the select
-  that tests the store) run with no dataset, because a delete acts on the
-  store. A multi-operation program replays on a fork with
-  `SimulationStore.update(text, { dataset })`, so it needs the upstream option
-  too. Before that, a program with more than one reading operation and a
-  dataset cannot be previewed on an in-process store, and sqlib refuses it
-  with the same 400 as the update.
+  that carries it. The membership checks for deletions run with no dataset,
+  because a delete acts on the store. A multi-operation program is derived on the store itself, with
+  `Store.query`, `Store.add` and `Store.delete`. Its preview therefore works
+  with a dataset, and needs no upstream option. (Until 2026-12-30 it replayed
+  on a copy with `Store.update`, and sqlib refused it with a 400.)
 - **Refusal checks** (`tool.refusals`). The `SELECT` that `refusals.ts` derives
   from the `WHERE` clause runs with the update's dataset. #165 already does
   this.
@@ -555,7 +553,7 @@ Add:
 - `supportsUpdateDataset` and the load-time probe.
 - `UPDATE_DATASET_DELETE_WHERE`, `UPDATE_DATASET_UNSUPPORTED` and the two new
   policy refusals.
-- The `dataset` option on `derivePatch`, `DeltaStore` and `SimulationStore`.
+- The `dataset` option on `derivePatch` and `DeltaStore`.
 - The form-body POST for browser backends (replacing the URL parameters) and
   for the runtime fetch executor.
 - `DATASET` edges into update nodes, and `EDGE_DATASET_UPDATE_NAMES_GRAPHS`.
@@ -602,7 +600,7 @@ No test needs a text comparison of a rewritten update, because there is none.
 | --- | --- | --- |
 | Add `USING` to the text for Oxigraph (#165) | works on 0.5.13 today | You ruled it out. It parses and regenerates every update with a dataset, and it changes `DELETE WHERE` into another form. |
 | Build sqlib's own Oxigraph WASM with the patch | works before an upstream release | sqlib would maintain a Rust and `wasm-pack` build for every Oxigraph release. Worth it only if upstream declines the change. |
-| Derive the patch with the dataset, then apply it with `Store.add` and `Store.delete` | no new Oxigraph API | It runs derived `CONSTRUCT` text in place of the update, so the update that runs is not the caller's. A program with more than one operation needs a fork of the store, which costs a copy of the data. |
+| Derive the patch with the dataset, then apply it with `Store.add` and `Store.delete` | no new Oxigraph API | It runs derived `CONSTRUCT` text in place of the update, so the update that runs is not the caller's. |
 | New fields `usingGraphs` and `usingNamedGraphs` | makes the update meaning explicit | One picker and one field pair serve both. The operation type already decides the meaning, as `using-graph-uri` and `default-graph-uri` share one meaning by request type. |
 
 ## Decisions

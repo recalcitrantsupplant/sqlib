@@ -9,8 +9,10 @@
 
 import { compileQueryTemplate } from '@sparql-query-lib/compiler';
 import { UnsupportedUpdateError } from './errors.js';
-import type { CompiledOperation, TemplateQuad, TemplateTerm } from './inPlace.js';
-import { expandIri, extendContext, parseUpdate, planUpdate, type AstTerm, type ContextDef, type QuadsEntry } from './plan.js';
+import type { BoundOperation, CompiledOperation, TemplateQuad, TemplateTerm } from './inPlace.js';
+import { expandIri, parseUpdate, planOperations, type AstTerm, type ContextDef, type GraphOperationPlan, type QuadsEntry } from './plan.js';
+
+const RDF_REIFIES = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies';
 
 /** A triple of a template block, as Traqula parses it. */
 interface AstTriple {
@@ -18,11 +20,16 @@ interface AstTriple {
   subject: AstNode;
   predicate: AstNode;
   object: AstNode;
-  annotations?: unknown[];
+  /** `~ reifier`, or a `{| … |}` block, whose triples have the reifier as subject. */
+  annotations?: ({ val: AstNode; type?: undefined } | AstNode)[];
 }
 
-/** A term, or a `[ … ]` or `( … )` whose triples hang off `identifier`. */
+/** A term, or a `[ … ]`, `( … )` or `<< … >>` whose triples hang off `identifier`. */
 type AstNode = AstTerm & {
+  /** The parts of a triple term. */
+  subject?: AstNode;
+  predicate?: AstNode;
+  object?: AstNode;
   label?: string;
   langOrIri?: string | AstTerm;
   identifier?: AstNode;
@@ -45,23 +52,25 @@ export function compileUpdateOperations(
   updateString: string,
   { name = 'update' }: CompileOperationsOptions = {},
 ): CompiledOperation[] {
-  const { operations } = planUpdate(updateString);
-  let context: ContextDef[] = [];
-  return parseUpdate(updateString).updates.map((unit, index) => {
-    context = extendContext(context, unit.context ?? []);
-    const plan = operations[index]!;
-    if (plan.kind === 'graph') {
-      throw new UnsupportedUpdateError(`Operation ${index + 1} of '${name}' is ${plan.form.toUpperCase()}, which has no templates to compile.`);
+  return templateOperations(updateString).map((operation, index) => {
+    if ('kind' in operation) {
+      throw new UnsupportedUpdateError(`Operation ${index + 1} of '${name}' is ${operation.form.toUpperCase()}, which has no templates to compile.`);
     }
-    const { operation } = unit;
+    const { select } = operation;
+    return { ...operation, select: select === null ? null : compileQueryTemplate(select, { name: `${name}, operation ${index + 1}` }).template };
+  });
+}
+
+/** Each operation with its WHERE clause as SELECT text, or the plan of a graph-management operation. */
+export function templateOperations(updateString: string): Array<BoundOperation | GraphOperationPlan> {
+  return planOperations(parseUpdate(updateString).updates).map(({ plan, operation, context }) => {
+    if (plan.kind === 'graph') return plan;
     const defaultGraph = operation.graph ? expandIri(operation.graph, context) : undefined;
     const quads = (entries: QuadsEntry[] | undefined) => templateQuads(entries, context, defaultGraph);
     return {
       select: plan.ground
         ? null
-        : compileQueryTemplate(`${plan.prologue}\nSELECT *${plan.datasetText ? `\n${plan.datasetText}` : ''}\nWHERE ${plan.whereText}`, {
-            name: `${name}, operation ${index + 1}`,
-          }).template,
+        : `${plan.prologue}\nSELECT *${plan.datasetText ? `\n${plan.datasetText}` : ''}\nWHERE ${plan.whereText}`,
       delete: plan.form === 'deletedata' || plan.form === 'deletewhere' ? quads(operation.data) : quads(operation.delete),
       insert: plan.form === 'insertdata' ? quads(operation.data) : quads(operation.insert),
     };
@@ -82,8 +91,16 @@ function templateQuads(
     /** Add the triples of a collection, and give the term that stands for it. */
     const node = (term: AstNode): TemplateTerm => {
       if (term.type !== 'tripleCollection') return templateTerm(term, context);
-      add(term.triples ?? []);
-      return templateTerm(term.identifier!, context);
+      const identifier = templateTerm(term.identifier!, context);
+      // `<< s p o >>` names a triple and does not state it.
+      if (term.subType === 'reifiedTriple') reify(identifier, tripleOf(term.triples![0]!));
+      else add(term.triples ?? []);
+      return identifier;
+    };
+    const tripleOf = ({ subject, predicate, object }: AstTriple): [TemplateTerm, TemplateTerm, TemplateTerm] =>
+      [node(subject), node(predicate), node(object)];
+    const reify = (reifier: TemplateTerm, triple: [TemplateTerm, TemplateTerm, TemplateTerm]): void => {
+      out.push({ subject: reifier, predicate: { iri: RDF_REIFIES }, object: { triple }, graph });
     };
     const add = (triples: AstTriple[]): void => {
       for (const triple of triples) {
@@ -92,8 +109,13 @@ function templateQuads(
           node(triple as unknown as AstNode);
           continue;
         }
-        if (triple.annotations?.length) throw new UnsupportedUpdateError('A template with a triple annotation cannot be compiled.');
-        out.push({ subject: node(triple.subject), predicate: node(triple.predicate), object: node(triple.object), graph });
+        const [subject, predicate, object] = tripleOf(triple);
+        out.push({ subject, predicate, object, graph });
+        for (const annotation of triple.annotations ?? []) {
+          const reifier = 'val' in annotation ? annotation.val : annotation.identifier!;
+          reify(templateTerm(reifier, context), [subject, predicate, object]);
+          if ('triples' in annotation) add(annotation.triples ?? []);
+        }
       }
     };
     add(block.triples);
@@ -109,10 +131,13 @@ function templateTerm(term: AstNode, context: ContextDef[]): TemplateTerm {
       return { iri: expandIri(term, context) };
     case 'blankNode':
       return { blank: term.label! };
+    case 'triple':
+      return { triple: [templateTerm(term.subject!, context), templateTerm(term.predicate!, context), templateTerm(term.object!, context)] };
     case 'literal': {
       const kind = term.langOrIri;
       if (kind === undefined) return { literal: term.value };
-      if (typeof kind === 'string') return { literal: term.value, language: kind };
+      if (typeof kind === 'string' && !kind.includes('--')) return { literal: term.value, language: kind };
+      if (typeof kind === 'string') throw new UnsupportedUpdateError(`A literal with a base direction (@${kind}) cannot be compiled.`);
       return { literal: term.value, datatype: expandIri(kind, context) };
     }
     default:

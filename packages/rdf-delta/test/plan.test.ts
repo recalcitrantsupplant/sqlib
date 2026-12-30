@@ -46,9 +46,6 @@ describe('planUpdate', () => {
     if (second.kind !== 'quads') throw new Error('expected a quad operation');
     expect(second.insertParts[0].graph).toEqual({ kind: 'iri', value: 'http://ex/graphs/two' });
     expect(second.prologue).toContain('PREFIX g: <http://ex/graphs/>');
-    // The replay text is what advances the fork during simulation, so it has to
-    // carry the declarations too or the store rejects it.
-    expect(second.text).toContain('http://ex/graphs/');
   });
 
   /*
@@ -124,12 +121,12 @@ describe('planUpdate', () => {
 });
 
 describe('what it refuses', () => {
-  it('refuses a program that reads what an earlier operation wrote, on a store it cannot fork', async () => {
+  it('refuses a program that reads what an earlier operation wrote, on a store that only answers SPARQL', async () => {
     await expect(
       patchFor(
         storeFrom(''),
         'INSERT DATA { <http://ex/a> <http://ex/p> <http://ex/b> } ; DELETE WHERE { ?s <http://ex/p> ?o }',
-        { simulation: 'none' },
+        { access: 'sparql-only' },
       ),
     ).rejects.toThrow(/Operation 2 of 2/);
   });

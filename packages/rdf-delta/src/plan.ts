@@ -131,8 +131,6 @@ export interface QuadOperationPlan {
   datasetText: string;
   /** Every template triple is ground, so the WHERE need not be evaluated. */
   ground: boolean;
-  /** The operation as SPARQL, for replay during simulation. */
-  text: string;
 }
 
 /**
@@ -170,8 +168,6 @@ export interface GraphOperationPlan {
   documentIri?: string;
   /** True when the operation's effect can be known without reading anything. */
   ground: boolean;
-  /** The operation as SPARQL, for replay during simulation. */
-  text: string;
 }
 
 export type OperationPlan = QuadOperationPlan | GraphOperationPlan;
@@ -182,7 +178,7 @@ export interface UpdatePlan {
 
 /** Build the extraction plan for one SPARQL update string. */
 export function planUpdate(updateString: string): UpdatePlan {
-  return { operations: planOperations(parseUpdate(updateString).updates) };
+  return { operations: planOperations(parseUpdate(updateString).updates).map(({ plan }) => plan) };
 }
 
 /** Parse a SPARQL update. A query is refused. */
@@ -202,15 +198,17 @@ export function parseUpdate(updateString: string): UpdateAst {
  * declared once at the top of a program stays in scope for every operation
  * after it — the AST just hangs it off the unit it was written on, leaving
  * later units with an empty context. Planning each unit from its own context
- * alone dropped the prologue from operation two onward, so both the derivation
- * queries and the text simulation replays came out with prefixed names and no
+ * alone dropped the prologue from operation two onward, so the derivation
+ * queries came out with prefixed names and no
  * declarations, and the store rejected them as an undefined prefix.
  */
-function planOperations(updates: UpdateUnit[]): OperationPlan[] {
+export function planOperations(
+  updates: UpdateUnit[],
+): Array<{ plan: OperationPlan; operation: UpdateOperation; context: ContextDef[] }> {
   let inScope: ContextDef[] = [];
   return updates.map((update) => {
     inScope = extendContext(inScope, update.context ?? []);
-    return planOperation(update, inScope);
+    return { plan: planOperation(update, inScope), operation: update.operation, context: inScope };
   });
 }
 
@@ -233,12 +231,6 @@ export function extendContext(inScope: ContextDef[], declared: ContextDef[]): Co
 function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan {
   const operation = update.operation;
   const prologue = renderPrologue(context);
-  // Every plan carries its own SPARQL text: simulating a multi-operation
-  // program means replaying operation N on a copy before deriving N+1, and the
-  // operation as written is the only faithful thing to replay. It is serialized
-  // under the prologue in scope rather than the unit's own, so an operation
-  // that inherited its prefixes replays with them.
-  const text = serialize('queryOrUpdate', { type: 'update', updates: [{ ...update, context }] });
 
   switch (operation.subType) {
     case 'insertdata':
@@ -251,7 +243,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         whereText: '{}',
         datasetText: '',
         ground: true,
-        text,
       };
 
     case 'deletedata':
@@ -264,7 +255,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         whereText: '{}',
         datasetText: '',
         ground: true,
-        text,
       };
 
     case 'deletewhere': {
@@ -280,7 +270,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         whereText: partsToPattern(parts),
         datasetText: '',
         ground: false,
-        text,
       };
     }
 
@@ -301,7 +290,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         whereText,
         datasetText,
         ground: false,
-        text,
       };
     }
 
@@ -316,7 +304,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         // CREATE moves no triples, so nothing has to be read to know its
         // effect; CLEAR and DROP move whatever the graph happens to hold.
         ground: operation.subType === 'create',
-        text,
       };
 
     case 'copy':
@@ -329,7 +316,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         destination: graphRef(operation.destination, context),
         sourceGraph: graphRef(operation.source as AstGraphRef | undefined, context),
         ground: false,
-        text,
       };
 
     case 'load':
@@ -345,7 +331,6 @@ function planOperation(update: UpdateUnit, context: ContextDef[]): OperationPlan
         // cannot rescue.
         documentIri: expandIri(operation.source as AstTerm | undefined, context),
         ground: false,
-        text,
       };
 
     default:

@@ -7,8 +7,8 @@
 import { readFileSync } from 'node:fs';
 import * as oxigraph from 'oxigraph';
 import { describe, expect, it } from 'vitest';
-import { bindOperations, compileUpdateOperations, deriveInPlace, UnsupportedUpdateError } from '../src/index.js';
-import { canonical, dump, patchFor, storeFrom } from './support/harness.js';
+import { bindOperations, compileUpdateOperations, deriveInPlace } from '../src/index.js';
+import { canonical, dump, storeFrom } from './support/harness.js';
 
 const DATA = `
 <http://ex/a> <http://ex/p> <http://ex/b> .
@@ -51,7 +51,7 @@ describe('deriveInPlace', () => {
         const store = storeFrom(data);
         const expected = storeFrom(dump(store));
         const before = lines(store);
-        const { deletions, additions } = deriveInPlace(store, oxigraph as never, bindOperations(compileUpdateOperations(update))) as { deletions: oxigraph.Quad[]; additions: oxigraph.Quad[] };
+        const { deletions, additions } = deriveInPlace(store, bindOperations(compileUpdateOperations(update)), oxigraph as never) as { deletions: oxigraph.Quad[]; additions: oxigraph.Quad[] };
         expect(lines(store)).toEqual(before);
         for (const quad of deletions) expect(store.has(quad)).toBe(true);
         for (const quad of additions) expect(store.has(quad)).toBe(false);
@@ -63,19 +63,35 @@ describe('deriveInPlace', () => {
     }
   }
 
-  it('derives a program with blank nodes, which a copy of the store cannot', async () => {
+  it('derives a program with blank nodes', async () => {
     const update = `${P} INSERT { :e :r [ :q "new" ] } WHERE { :e :p ?b } ; DELETE { ?b :q ?v } WHERE { :e :r|:p ?b . ?b :q ?v }`;
-    await expect(patchFor(storeFrom(DATA), update)).rejects.toThrow(UnsupportedUpdateError);
-    const store = storeFrom(DATA);
-    const { deletions, additions } = deriveInPlace(store, oxigraph as never, bindOperations(compileUpdateOperations(update)));
+    const { deletions, additions } = deriveInPlace(storeFrom(DATA), bindOperations(compileUpdateOperations(update)));
     expect([deletions.length, additions.length]).toEqual([1, 1]);
+  });
+
+  // `rdf-canonize` does not read triple terms, so these compare the lines.
+  it.each([
+    ['a triple term', 'INSERT { ?s :says <<( ?s :p ?o )>> } WHERE { ?s :p ?o FILTER isIRI(?o) }'],
+    ['a reified triple, which is not stated', 'INSERT { :z :q << ?s :new ?o ~ :r1 >> } WHERE { ?s :p ?o FILTER isIRI(?o) }'],
+    ['annotations', 'INSERT { ?s :new ?o ~ :r1 {| :by :me |} } WHERE { ?s :p ?o FILTER isIRI(?o) }'],
+    ['a triple term, read back and deleted', 'INSERT DATA { :z :q <<( :a :p "x"@en )>> } ; DELETE { ?z :q ?t } INSERT { ?z :old ?t } WHERE { ?z :q ?t FILTER isTRIPLE(?t) }'],
+  ])('RDF 1.2: %s', (_name, text) => {
+    const store = storeFrom(DATA);
+    const expected = storeFrom(DATA);
+    expected.update(P + text);
+    const { deletions, additions } = deriveInPlace(store, bindOperations(compileUpdateOperations(P + text)));
+    for (const quad of deletions) store.delete(quad as never);
+    for (const quad of additions) store.add(quad as never);
+    const ground = (from: oxigraph.Store) => lines(from).filter((line) => !line.includes('_:'));
+    expect(ground(store)).toEqual(ground(expected));
+    expect(additions.length).toBeGreaterThan(0);
   });
 
   it('takes the applied operations back when a later one fails', () => {
     const store = storeFrom(DATA);
     const before = lines(store);
     const [first] = bindOperations(compileUpdateOperations(`${P} DELETE WHERE { ?s :p ?o }`));
-    expect(() => deriveInPlace(store, oxigraph as never, [first!, { select: 'SELECT nonsense', delete: [], insert: [] }])).toThrow();
+    expect(() => deriveInPlace(store, [first!, { select: 'SELECT nonsense', delete: [], insert: [] }], oxigraph as never)).toThrow();
     expect(lines(store)).toEqual(before);
   });
 });
@@ -90,14 +106,14 @@ describe('compileUpdateOperations', () => {
   it('gives JSON whose slots take the argument sets of the whole update', () => {
     const operations = JSON.parse(JSON.stringify(compileUpdateOperations(update)));
     const bound = bindOperations(operations, [set(['s'], ['http://ex/a']), set(['a', 'b'], ['http://ex/1', 'http://ex/2'], ['http://ex/3', 'http://ex/4'])]);
-    const { deletions, additions } = deriveInPlace(storeFrom(DATA), oxigraph as never, bound) as { deletions: oxigraph.Quad[]; additions: oxigraph.Quad[] };
+    const { deletions, additions } = deriveInPlace(storeFrom(DATA), bound, oxigraph as never) as { deletions: oxigraph.Quad[]; additions: oxigraph.Quad[] };
     expect(deletions.map(String)).toEqual(['<http://ex/a> <http://ex/p> <http://ex/b>']);
     expect(additions.map(String)).toEqual(['<http://ex/1> <http://ex/q> <http://ex/2>', '<http://ex/3> <http://ex/q> <http://ex/4>']);
   });
 
   it('gives an operation no rows when its set has none', () => {
     const bound = bindOperations(compileUpdateOperations(update), [set(['s'], ['http://ex/a']), set(['a', 'b'])]);
-    expect(deriveInPlace(storeFrom(DATA), oxigraph as never, bound).additions).toEqual([]);
+    expect(deriveInPlace(storeFrom(DATA), bound, oxigraph as never).additions).toEqual([]);
   });
 
   it('refuses a slot with no argument and an argument with no slot', () => {

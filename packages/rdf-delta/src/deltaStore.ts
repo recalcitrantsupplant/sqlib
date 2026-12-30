@@ -1,25 +1,21 @@
 /**
  * What this package needs of a store.
  *
- * Two read-only SPARQL entry points are the floor, and they are all the
- * single-operation rewrite ever uses — which is the point: derivation is a read,
- * so anything that can answer a query can be previewed against.
+ * Two read-only SPARQL entry points are enough for one operation, because a
+ * derivation is a read. Any store that answers a query can give a preview.
  *
- * The two optional members are capabilities, not conveniences, and a store that
- * lacks one gets a different answer rather than a wrong one:
+ * A store in the same process also offers `inPlace`, which gives two more
+ * things:
  *
- * - **`has`** lifts the net effect from "sound for ground quads" to exact. A
- *   quad carrying a blank node cannot be named in SPARQL text, so a store
- *   reachable only over SPARQL cannot be *asked* whether it holds one. Without
- *   `has` such candidates are kept and the patch reports `netEffectExact: false`.
- * - **`fork`** is what makes multi-operation programs previewable at all. When
- *   operation N reads what N−1 wrote, the only faithful way to derive N is
- *   against the state N−1 left — so the program is replayed on a private copy.
- *   Without `fork`, such a program is refused by name instead of mis-previewed.
- *
- * In-process Oxigraph offers all four, which is why it is the reference target.
+ * - **Exact membership.** SPARQL text cannot name a blank node, so a store that
+ *   answers only SPARQL cannot say whether it holds a quad that has one. Such a
+ *   deletion is kept, and the patch reports `netEffectExact: false`.
+ * - **Programs whose operations read one another.** Operation N has to be
+ *   derived on the state that N−1 left. The operations are applied to the store
+ *   and taken back. Without `inPlace`, such a program is refused by name.
  */
 
+import type { InPlaceStore } from './inPlace.js';
 import type { QuadLike, TermLike } from './terms.js';
 
 /**
@@ -41,24 +37,6 @@ export interface DeltaReadOptions {
 export interface DeltaStore {
   construct(sparql: string, options?: DeltaReadOptions): Promise<QuadLike[]>;
   select(sparql: string, options?: DeltaReadOptions): Promise<Array<Record<string, TermLike>>>;
-  /** Exact membership, including for quads carrying blank nodes. */
-  has?(quad: QuadLike): Promise<boolean> | boolean;
-  /** A private, mutable copy of this store, for simulating a program. */
-  fork?(): Promise<SimulationStore>;
-}
-
-/**
- * A throwaway copy of a store, which may be written to.
- *
- * `update` takes the operation as written rather than a derived diff: replaying
- * the SPARQL is the only way to advance the copy that is faithful for *every*
- * form, graph-management operations included, and the copy is discarded
- * afterwards so nothing it does is observable.
- */
-export interface SimulationStore extends DeltaStore {
-  update(sparql: string, options?: { dataset?: DeltaDataset }): Promise<void> | void;
-  /** True when `update` applies `options.dataset`. A dataset is refused otherwise. */
-  supportsUpdateDataset?: boolean;
-  /** Release whatever the copy holds. Called even when derivation throws. */
-  close?(): Promise<void> | void;
+  /** The store itself, when it is in the same process and one caller at a time writes to it. */
+  inPlace?: InPlaceStore<QuadLike>;
 }

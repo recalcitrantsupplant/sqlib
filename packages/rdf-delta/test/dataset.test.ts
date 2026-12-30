@@ -4,9 +4,8 @@
  * update would write when its `WHERE` reads the given graphs.
  */
 
-import * as oxigraph from 'oxigraph';
 import { describe, expect, it } from 'vitest';
-import { derivePatch, oxigraphDeltaStore, UnsupportedUpdateError } from '../src/index.js';
+import { derivePatch, oxigraphDeltaStore } from '../src/index.js';
 import { storeFrom } from './support/harness.js';
 
 const DATA = `
@@ -41,11 +40,11 @@ describe('derivePatch with a dataset', () => {
     expect(patch.additions).toEqual([]);
   });
 
-  it('refuses a dataset on a program that needs a fork that cannot apply it', async () => {
-    const store = oxigraphDeltaStore(storeFrom(DATA), { createStore: () => new oxigraph.Store() });
-    const program = `${COPY} ; DELETE { ?s <http://ex/q> ?o } WHERE { ?s <http://ex/q> ?o }`;
+  it('applies the dataset to each operation of a program', async () => {
+    const store = oxigraphDeltaStore(storeFrom(DATA));
+    const program = `${COPY} ; INSERT { ?s <http://ex/r> ?o } WHERE { ?s <http://ex/p> ?o }`;
 
-    await expect(derivePatch(program, store, { dataset: { defaultGraphs: ['http://ex/g1'] } }))
-      .rejects.toBeInstanceOf(UnsupportedUpdateError);
+    const patch = await derivePatch(program, store, { dataset: { defaultGraphs: ['http://ex/g1'] } });
+    expect(subjects(patch.additions)).toEqual(['http://ex/a', 'http://ex/a']);
   });
 });
