@@ -78,6 +78,7 @@ P.writeHead = function (statusCode, reason, headers) {
   this.headersSent = true;
   return this;
 };
+P._implicitHeader = function () { this.writeHead(this.statusCode); };
 P.write = function (_chunk, _encoding, callback) {
   if (typeof _encoding === 'function') callback = _encoding;
   if (!this.headersSent) this.writeHead(this.statusCode);
