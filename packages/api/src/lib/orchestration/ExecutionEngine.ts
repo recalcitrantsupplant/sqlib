@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { callerOfScope } from '../../auth/caller.js';
 import { orderByPosition } from '@sparql-query-lib/types';
-import * as oxigraph from 'oxigraph';
 import { toError } from '../toError.js';
 import type { ExecutionGraph, ResolvedNode, ResolvedEdge, ArgumentSet, SparqlResultsJson, FinalResult, NodeResult } from './types.js';
 import type { ExecutorFactory } from './ExecutorFactory.js';
