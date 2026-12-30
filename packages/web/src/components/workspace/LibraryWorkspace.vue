@@ -1869,7 +1869,9 @@ watch(
     // The user moved on while the list loaded. Landing now would open this
     // section's record under the next section's sidebar.
     if (activeListSection.value !== section) return;
-    if (selectionBelongsTo(section)) return;
+    // Something is open, and the pane is for it. That includes a record from
+    // another section, which a `?scratch=` link across sections opens.
+    if (selectedItemType.value) return;
     // The click restored from what was loaded then, which for a paged section
     // is nothing until its page answers. Restore again now that it has. With no
     // saved item and no scratch item, nothing opens: the pane shows the
