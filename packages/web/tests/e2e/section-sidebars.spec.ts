@@ -250,7 +250,10 @@ test.describe('scratch across sections', () => {
       waitUntil: 'domcontentloaded',
     });
     // The record is a rules workspace, so that is what renders, whatever the
-    // section parameter beside it says.
+    // section parameter beside it says. The ETL list answers after the first
+    // paint; the rule set must still be open once it has.
+    await expect(page.locator('[data-testid="save-bar"] .query-title')).toHaveText('A rule set');
+    await expect(page.locator('[data-testid="section-count"]')).toBeVisible();
     await expect(page.locator('[data-testid="save-bar"] .query-title')).toHaveText('A rule set');
   });
 
